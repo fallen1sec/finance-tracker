@@ -1,0 +1,4 @@
+platformdirs>=4.0.0
+tomli_w>=1.0.0
+pytest>=8.0.0
+hypothesis>=6.0.0

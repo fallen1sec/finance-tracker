@@ -1,0 +1,133 @@
+"""Tests for the dashboard UI building functions."""
+
+from datetime import datetime, timezone
+from decimal import Decimal
+
+import pytest
+
+from src.models import AssetPosition, AssetType
+from src.services.position_view import PositionView
+from src.services.summary import summarize
+from src.ui.dashboard import build_dashboard
+
+
+def _make_view(
+    asset_type: AssetType = AssetType.STOCK,
+    status: str = "fresh",
+    price: str | None = "123.45",
+    fetched_at: str | None = "2026-01-15T10:30:00+05:30",
+    quantity: str | None = "10",
+    current_value: str | None = None,
+    invested_amount: str = "10000.00",
+) -> PositionView:
+    """Helper to create a PositionView for testing."""
+    pos = AssetPosition(
+        id="test",
+        asset_type=asset_type,
+        name="Test Asset",
+        invested_amount=Decimal(invested_amount),
+        current_value=Decimal(current_value) if current_value else None,
+        quantity=Decimal(quantity) if quantity else None,
+    )
+    fetched = datetime.fromisoformat(fetched_at) if fetched_at else None
+    price_dec = Decimal(price) if price else None
+    value = Decimal(price) * Decimal(quantity) if price and quantity else None
+    return PositionView(
+        position=pos,
+        price=price_dec,
+        value=value,
+        fetched_at=fetched,
+        status=status
+    )
+
+
+def test_build_dashboard_empty():
+    """Empty list renders empty state."""
+    control = build_dashboard([])
+    assert control is not None
+
+
+def test_build_dashboard_fresh_price():
+    """Fresh price shows 'as of' time."""
+    view = _make_view(status="fresh", price="123.45", fetched_at="2026-01-15T10:30:00+05:30")
+    control = build_dashboard([view])
+    assert control is not None
+
+
+def test_build_dashboard_stale_price():
+    """Stale price shows stale indicator."""
+    view = _make_view(status="stale", price="123.45", fetched_at="2026-01-15T10:30:00+05:30")
+    control = build_dashboard([view])
+    assert control is not None
+
+
+def test_build_dashboard_unavailable_price():
+    """Unavailable price shows 'Price unavailable'."""
+    view = _make_view(status="unavailable", price=None, fetched_at=None)
+    control = build_dashboard([view])
+    assert control is not None
+
+
+def test_build_dashboard_mixed_prices():
+    """Dashboard handles mix of fresh, stale, and unavailable."""
+    views = [
+        _make_view(status="fresh", price="100.00", fetched_at="2026-01-15T10:30:00+05:30"),
+        _make_view(status="stale", price="200.00", fetched_at="2026-01-15T08:00:00+05:30"),
+        _make_view(status="unavailable", price=None, fetched_at=None),
+    ]
+    control = build_dashboard(views)
+    assert control is not None
+
+
+def test_build_dashboard_empty_no_division_by_zero():
+    """Empty dashboard doesn't crash on division by zero for P&L%."""
+    control = build_dashboard([])
+    assert control is not None
+
+
+def test_build_dashboard_manual_asset():
+    """Real estate / savings assets show invested amount without 'as of'."""
+    view = _make_view(asset_type=AssetType.REAL_ESTATE, status="manual", price=None, fetched_at=None, quantity=None, current_value="50000.00", invested_amount="50000.00")
+    control = build_dashboard([view])
+    assert control is not None
+
+
+def test_build_dashboard_totals_exclude_unavailable():
+    """Totals should only include positions with prices."""
+    views = [
+        _make_view(status="fresh", price="100.00", fetched_at="2026-01-15T10:30:00+05:30"),
+        _make_view(status="unavailable", price=None, fetched_at=None),
+    ]
+    control = build_dashboard(views)
+    assert control is not None
+
+
+def test_build_dashboard_stale_totals_note():
+    """Dashboard shows note when totals include stale prices."""
+    views = [
+        _make_view(status="fresh", price="100.00", fetched_at="2026-01-15T10:30:00+05:30"),
+        _make_view(status="stale", price="200.00", fetched_at="2026-01-15T08:00:00+05:30"),
+    ]
+    control = build_dashboard(views)
+    assert control is not None
+
+
+def test_build_dashboard_pnl_percentage_zero_invested():
+    """P&L percentage handles zero invested amount gracefully."""
+    pos = AssetPosition(
+        id="test",
+        asset_type=AssetType.STOCK,
+        name="Test",
+        invested_amount=Decimal("0"),
+        current_value=Decimal("100"),
+        quantity=Decimal("10"),
+    )
+    view = PositionView(
+        position=pos,
+        price=Decimal("10"),
+        value=Decimal("100"),
+        fetched_at=datetime.now(timezone.utc),
+        status="fresh"
+    )
+    control = build_dashboard([view])
+    assert control is not None

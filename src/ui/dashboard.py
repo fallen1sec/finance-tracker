@@ -1,0 +1,434 @@
+"""Flet dashboard UI for the Finance Tracker.
+
+Builds the cross-platform visual layout: header, stat cards, growth line
+chart (flet-charts) and asset positions list.
+"""
+
+import flet as ft
+import flet_charts as fch
+
+from decimal import Decimal
+from dataclasses import replace
+
+from src import calculations
+from src.models import AssetPosition, AssetType
+from src.services.summary import summarize
+from src.services.position_view import PositionView
+from src.ui.chart_adapter import to_chart_float
+
+
+SAMPLE_POSITIONS: list[AssetPosition] = [
+    AssetPosition(
+        id="nippon-lc",
+        asset_type=AssetType.STOCK,
+        name="Nippon Large Cap Fund",
+        invested_amount=Decimal("90000.00"),
+        current_value=Decimal("113667.29"),
+    ),
+    AssetPosition(
+        id="btc-001",
+        asset_type=AssetType.CRYPTO,
+        name="Bitcoin",
+        invested_amount=Decimal("50000.00"),
+        current_value=Decimal("62000.00"),
+    ),
+    AssetPosition(
+        id="re-001",
+        asset_type=AssetType.REAL_ESTATE,
+        name="Apartment (Mumbai)",
+        invested_amount=Decimal("50000.00"),
+        current_value=Decimal("75000.00"),
+    ),
+    AssetPosition(
+        id="sav-001",
+        asset_type=AssetType.SAVINGS,
+        name="Emergency Fund",
+        invested_amount=Decimal("30000.00"),
+        current_value=Decimal("30000.00"),
+    ),
+]
+
+
+def _currency(value: Decimal) -> str:
+    return f"₹{value:,.2f}"
+
+
+def _short_currency(value: Decimal) -> str:
+    if value >= Decimal("1000000"):
+        return f"₹{value / 1000000:.2f}M"
+    if value >= Decimal("1000"):
+        return f"₹{value / 1000:.2f}K"
+    return f"₹{value:.0f}"
+
+
+def _stat_card(title: str, value: str, subtitle: str) -> ft.Container:
+    return ft.Container(
+        padding=16,
+        bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.BLUE_GREY),
+        border=ft.Border.all(1, ft.Colors.with_opacity(0.25, ft.Colors.BLUE_GREY)),
+        border_radius=12,
+        content=ft.Column(
+            spacing=4,
+            controls=[
+                ft.Text(
+                    title,
+                    size=13,
+                    color=ft.Colors.with_opacity(0.7, ft.Colors.ON_SURFACE),
+                ),
+                ft.Text(
+                    value,
+                    size=22,
+                    weight=ft.FontWeight.BOLD,
+                    color=ft.Colors.ON_SURFACE,
+                ),
+                ft.Text(
+                    subtitle,
+                    size=12,
+                    color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE),
+                ),
+            ],
+        ),
+    )
+
+
+def build_growth_chart(snapshots: list[dict]) -> fch.LineChart:
+    """Build a Fl_chart line chart from monthly balance snapshots."""
+    balances = [to_chart_float(s["balance"]) for s in snapshots]
+    max_y = max(balances, default=0.0) * 1.15
+    if max_y <= 0:
+        max_y = 1.0
+    top = max_y / 4.0
+    left_labels = [
+        fch.ChartAxisLabel(
+            value=round(max_y * i / 4, 2),
+            label=ft.Text(
+                _short_currency(Decimal(str(max_y * i / 4))),
+                size=14,
+                weight=ft.FontWeight.BOLD,
+            ),
+        )
+        for i in range(5)
+    ]
+    bottom_labels = [
+        fch.ChartAxisLabel(
+            value=float(m),
+            label=ft.Container(
+                margin=ft.Margin(top=10),
+                content=ft.Text(
+                    value=f"{m}M",
+                    size=16,
+                    weight=ft.FontWeight.BOLD,
+                    color=ft.Colors.with_opacity(0.5, ft.Colors.ON_SURFACE),
+                ),
+            ),
+        )
+        for m in (0, 12, 24, 36)
+    ]
+    return fch.LineChart(
+        data_series=[
+            fch.LineChartData(
+                stroke_width=4,
+                color=ft.Colors.TEAL,
+                curved=True,
+                rounded_stroke_cap=True,
+                points=[fch.LineChartDataPoint(s["month"], to_chart_float(s["balance"])) for s in snapshots],
+            )
+        ],
+        min_y=0,
+        max_y=max_y,
+        min_x=0,
+        max_x=max(s["month"] for s in snapshots),
+        expand=True,
+        border=ft.Border(
+            bottom=ft.BorderSide(4, ft.Colors.with_opacity(0.5, ft.Colors.ON_SURFACE))
+        ),
+        tooltip=fch.LineChartTooltip(
+            bgcolor=ft.Colors.with_opacity(0.8, ft.Colors.BLUE_GREY)
+        ),
+        horizontal_grid_lines=fch.ChartGridLines(
+            interval=top,
+            color=ft.Colors.with_opacity(0.2, ft.Colors.ON_SURFACE),
+            width=1,
+        ),
+        vertical_grid_lines=fch.ChartGridLines(
+            interval=12,
+            color=ft.Colors.with_opacity(0.2, ft.Colors.ON_SURFACE),
+            width=1,
+        ),
+        left_axis=fch.ChartAxis(label_size=36, labels=left_labels),
+        bottom_axis=fch.ChartAxis(label_size=32, labels=bottom_labels),
+    )
+
+
+def _format_as_of(fetched_at) -> str:
+    """Format fetched_at as 'as of HH:MM' in local time."""
+    if fetched_at is None:
+        return ""
+    local_time = fetched_at.astimezone()
+    return f"as of {local_time.strftime('%H:%M')}"
+
+
+def _position_row(view) -> ft.Control:
+    """Build a row for a single position view."""
+    pos = view.position
+    pnl = view.value - pos.invested_amount if view.value is not None else pos.total_return
+    pnl_color = ft.Colors.GREEN if pnl >= 0 else ft.Colors.RED
+
+    # Determine what to show for current value
+    if view.value is not None:
+        current_value_display = f"₹{view.value:,.2f}"
+        as_of_text = _format_as_of(view.fetched_at)
+        if view.status == "stale":
+            status_text = f"Stale: refresh failed, showing price from {view.fetched_at.astimezone().strftime('%H:%M')}"
+        else:
+            status_text = ""
+    else:
+        current_value_display = "Price unavailable"
+        status_text = "Price unavailable"
+
+    # Build status indicator row if needed
+    status_controls = []
+    if view.fetched_at is not None:
+        status_controls.append(
+            ft.Text(f"as of {view.fetched_at.astimezone().strftime('%H:%M')}", size=11, color=ft.Colors.with_opacity(0.5, ft.Colors.ON_SURFACE))
+        )
+    if view.status == "stale":
+        status_controls.append(
+            ft.Text(f"Stale: refresh failed, showing price from {view.fetched_at.astimezone().strftime('%H:%M')}", size=11, color=ft.Colors.AMBER)
+        )
+    elif view.status == "unavailable":
+        status_controls.append(
+            ft.Text("Price unavailable", size=11, color=ft.Colors.RED)
+        )
+
+    return ft.Container(
+        padding=12,
+        bgcolor=ft.Colors.with_opacity(0.05, ft.Colors.BLUE_GREY),
+        border=ft.Border.all(1, ft.Colors.with_opacity(0.2, ft.Colors.BLUE_GREY)),
+        border_radius=8,
+        content=ft.Column(
+            spacing=6,
+            controls=[
+                ft.Row(
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    spacing=8,
+                    controls=[
+                        ft.Text(
+                            pos.name,
+                            size=14,
+                            weight=ft.FontWeight.BOLD,
+                            color=ft.Colors.ON_SURFACE,
+                        ),
+                        ft.Text(
+                            pos.asset_type.value.replace("_", " ").title(),
+                            size=12,
+                            color=ft.Colors.with_opacity(0.7, ft.Colors.ON_SURFACE),
+                        ),
+                    ],
+                ),
+                ft.Row(
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    controls=[
+                        ft.Text(
+                            "Invested",
+                            size=12,
+                            color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE),
+                        ),
+                        ft.Text(
+                            f"₹{pos.invested_amount:,.2f}",
+                            size=12,
+                            color=ft.Colors.ON_SURFACE,
+                        ),
+                    ],
+                ),
+                ft.Row(
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    controls=[
+                        ft.Text(
+                            "Current Value",
+                            size=12,
+                            color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE),
+                        ),
+                        ft.Text(
+                            f"₹{view.value:,.2f}" if view.value is not None else "Price unavailable",
+                            size=12,
+                            color=ft.Colors.ON_SURFACE,
+                        ),
+                    ],
+                ),
+                ft.Row(
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    controls=[
+                        ft.Text(
+                            "P&L",
+                            size=12,
+                            color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE),
+                        ),
+                        ft.Text(
+                            f"₹{view.value - pos.invested_amount:,.2f}" if view.value is not None else "N/A",
+                            size=12,
+                            weight=ft.FontWeight.BOLD,
+                            color=pnl_color,
+                        ),
+                    ],
+                ),
+                *(
+                    [ft.Row(
+                        alignment=ft.MainAxisAlignment.START,
+                        controls=status_controls,
+                    )] if status_controls else []
+                ),
+            ],
+        ),
+    )
+
+
+def build_positions_list(views: list) -> ft.Control:
+    if not views:
+        return ft.Text(
+            "No holdings yet",
+            size=16,
+            color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE),
+        )
+    return ft.Column(
+        spacing=8,
+        controls=[_position_row(v) for v in views],
+    )
+
+
+def build_dashboard(views: list | None = None) -> ft.Control:
+    """Build the dashboard from PositionView objects.
+
+    Args:
+        views: List of PositionView objects with price and freshness info.
+    """
+    views = views if views is not None else []
+
+    summary = summarize(views)
+
+    # SIP simulation (unchanged)
+    snapshots = calculations.simulate_sip(
+        calculations.DEFAULT_MONTHLY_INVESTMENT,
+        calculations.DEFAULT_ANNUAL_GROWTH_RATE,
+        calculations.DEFAULT_INVESTMENT_TERM_MONTHS,
+    )
+    final_value = snapshots[-1]["balance"]
+    invested = calculations.DEFAULT_MONTHLY_INVESTMENT * calculations.DEFAULT_INVESTMENT_TERM_MONTHS
+    total_pnl = final_value - invested
+    sip_fv = calculations.sip_future_value(
+        calculations.DEFAULT_MONTHLY_INVESTMENT,
+        calculations.DEFAULT_ANNUAL_GROWTH_RATE,
+        calculations.DEFAULT_INVESTMENT_TERM_MONTHS,
+    )
+
+    # P&L subtitle
+    pnl_subtitle = summary.pnl_percentage
+
+    stats = [
+        _stat_card(
+            "Portfolio Invested",
+            f"₹{summary.total_invested:,.2f}",
+            f"{len(views)} asset positions",
+        ),
+        _stat_card(
+            "Portfolio Value",
+            f"₹{summary.total_value:,.2f}",
+            f"{len(views)} asset positions",
+        ),
+        _stat_card(
+            "Total P&L",
+            f"₹{summary.total_pnl:,.2f}",
+            f"{summary.pnl_percentage}{' · ' + ' · '.join(summary.notes) if summary.notes else ''}",
+        ),
+        _stat_card(
+            "SIP Future Value",
+            f"₹{sip_fv:,.2f}",
+            f"₹{calculations.DEFAULT_MONTHLY_INVESTMENT:,.0f}/mo · "
+            f"{calculations.DEFAULT_INVESTMENT_TERM_MONTHS // 12} yrs",
+        ),
+    ]
+
+    return ft.SafeArea(
+        expand=True,
+        content=ft.Container(
+            padding=ft.Padding(
+                top=16, left=20, right=20, bottom=16
+            ),
+            content=ft.Column(
+                expand=True,
+                spacing=16,
+                controls=[
+                    ft.Row(
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        controls=[
+                            ft.Column(
+                                spacing=2,
+                                controls=[
+                                    ft.Text(
+                                        "Finance Tracker",
+                                        size=24,
+                                        weight=ft.FontWeight.BOLD,
+                                        color=ft.Colors.ON_SURFACE,
+                                    ),
+                                    ft.Text(
+                                        "All-in-one personal finance",
+                                        size=13,
+                                        color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE),
+                                    ),
+                                ],
+                            ),
+                            ft.Icon(
+                                ft.Icons.SPA,
+                                size=40,
+                                color=ft.Colors.with_opacity(0.4, ft.Colors.TEAL),
+                            ),
+                        ],
+                    ),
+                    ft.ResponsiveRow(
+                        spacing=12,
+                        run_spacing=12,
+                        controls=stats,
+                    ),
+                    ft.Container(
+                        padding=16,
+                        bgcolor=ft.Colors.with_opacity(0.05, ft.Colors.BLUE_GREY),
+                        border=ft.Border.all(1, ft.Colors.with_opacity(0.2, ft.Colors.BLUE_GREY)),
+                        border_radius=12,
+                        content=ft.Column(
+                            spacing=8,
+                            controls=[
+                                ft.Text(
+                                    "Investment Growth",
+                                    size=16,
+                                    weight=ft.FontWeight.BOLD,
+                                    color=ft.Colors.ON_SURFACE,
+                                ),
+                                ft.Container(
+                                    height=300,
+                                    content=build_growth_chart(snapshots),
+                                ),
+                            ],
+                        ),
+                    ),
+                    ft.Container(
+                        padding=16,
+                        bgcolor=ft.Colors.with_opacity(0.05, ft.Colors.BLUE_GREY),
+                        border=ft.Border.all(1, ft.Colors.with_opacity(0.2, ft.Colors.BLUE_GREY)),
+                        border_radius=12,
+                        content=ft.Column(
+                            spacing=8,
+                            controls=[
+                                ft.Text(
+                                    "Tracked Assets",
+                                    size=16,
+                                    weight=ft.FontWeight.BOLD,
+                                    color=ft.Colors.ON_SURFACE,
+                                ),
+                                build_positions_list(views),
+                            ],
+                        ),
+                    ),
+                ],
+            ),
+        ),
+    )
