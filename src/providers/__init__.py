@@ -11,7 +11,7 @@ PROVIDERS: dict[str, type[MarketDataProvider]] = {
 }
 
 
-def create_provider(name: str = "mock") -> MarketDataProvider:
+def create_provider(name: str = "yahoo") -> MarketDataProvider:
     """Create a market data provider by name."""
     provider_class = PROVIDERS.get(name)
     if provider_class is None:

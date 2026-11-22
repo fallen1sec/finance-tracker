@@ -88,6 +88,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Run in demo mode with sample data in a temporary directory.",
     )
+    parser.add_argument(
+        "--mock",
+        action="store_true",
+        help="Use the mock price provider instead of the live Yahoo provider.",
+    )
     return parser.parse_args(argv)
 
 
@@ -99,7 +104,7 @@ def _setup_logging() -> None:
     )
 
 
-async def build_page(page: ft.Page, ctx: AppContext, demo_mode: bool = False) -> None:
+async def build_page(page: ft.Page, ctx: AppContext, demo_mode: bool = False, mock_mode: bool = False) -> None:
     """Load market data and render the dashboard onto ``page``."""
     if ctx.config_error:
         page.banner = ft.Banner(
@@ -143,16 +148,16 @@ async def build_page(page: ft.Page, ctx: AppContext, demo_mode: bool = False) ->
 
     # Replace loading indicator with dashboard
     page.controls.clear()
-    page.add(build_dashboard(views, demo_mode=demo_mode))
+    page.add(build_dashboard(views, demo_mode=demo_mode, mock_mode=mock_mode))
 
 
-def _page(page: ft.Page, ctx: AppContext, demo_mode: bool = False) -> None:
+def _page(page: ft.Page, ctx: AppContext, demo_mode: bool = False, mock_mode: bool = False) -> None:
     """Load market data and render the dashboard onto ``page``.
 
     Extracted from ``run_app`` so it can be tested directly; behaviour is
     unchanged.
     """
-    page.run_task(build_page, page, ctx, demo_mode)
+    page.run_task(build_page, page, ctx, demo_mode, mock_mode)
 
 
 def run_app() -> int:
@@ -163,9 +168,11 @@ def run_app() -> int:
     ctx = None
     demo_mode = False
     try:
+        provider_name = "mock" if args.mock else "yahoo"
         if args.demo:
             # Demo mode: everything lives in a temporary directory; the real
-            # database and config are never touched.
+            # database and config are never touched. Demo uses yahoo unless
+            # --mock is also given.
             temp_dir = Path(tempfile.mkdtemp(prefix="finance-tracker-demo-"))
             db_path = temp_dir / "finance_tracker.db"
             config_path = temp_dir / "config.toml"
@@ -173,18 +180,19 @@ def run_app() -> int:
                 db_path=db_path,
                 config_path=config_path,
                 demo_mode=True,
+                provider_name=provider_name,
             )
             demo_mode = True
             seed_demo_positions(db_path)
             logger.info("demo mode: sample positions loaded into %s", db_path)
         else:
-            ctx = build_context()
+            ctx = build_context(provider_name=provider_name)
     except FinanceTrackerError as exc:
         logger.error("Finance Tracker failed to start: %s", exc)
         return 1
 
     try:
-        ft.run(lambda page: _page(page, ctx, demo_mode))
+        ft.run(lambda page: _page(page, ctx, demo_mode, provider_name == "mock"))
     except FinanceTrackerError as exc:
         logger.error("Finance Tracker failed: %s", exc)
         return 1

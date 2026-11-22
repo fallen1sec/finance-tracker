@@ -45,6 +45,7 @@ class AppContext:
     snapshot_repo: SnapshotRepo
     config_error: Optional[str] = None
     demo_mode: bool = False
+    provider_name: str = "yahoo"
 
 
 def load_config_with_fallback(path=None) -> tuple[AppConfig, Optional[str]]:
@@ -62,7 +63,7 @@ def load_config_with_fallback(path=None) -> tuple[AppConfig, Optional[str]]:
 
 def build_context(
     *,
-    provider_name: str = "mock",
+    provider_name: str = "yahoo",
     db_path=None,
     config_path=None,
     demo_mode: bool = False,
@@ -96,4 +97,5 @@ def build_context(
         snapshot_repo=SnapshotRepo(db_path),
         config_error=config_error,
         demo_mode=demo_mode,
+        provider_name=provider_name,
     )

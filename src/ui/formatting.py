@@ -26,3 +26,8 @@ def pnl_percentage_label(percentage: Decimal | None) -> str | None:
     if percentage is None:
         return None
     return f"{percentage}% all-time"
+
+
+def mock_prices_label() -> str:
+    """Wording shown when the mock price provider is active."""
+    return "MOCK PRICES (not real)"

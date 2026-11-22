@@ -17,6 +17,7 @@ from src.services.position_view import PositionView
 from src.ui.chart_adapter import axis_position_to_float, to_chart_float
 from src.ui.formatting import (
     excluded_holdings_note,
+    mock_prices_label,
     pnl_percentage_label,
     stale_totals_note,
 )
@@ -301,12 +302,13 @@ def build_positions_list(views: list) -> ft.Control:
     )
 
 
-def build_dashboard(views: list | None = None, demo_mode: bool = False) -> ft.Control:
+def build_dashboard(views: list | None = None, demo_mode: bool = False, mock_mode: bool = False) -> ft.Control:
     """Build the dashboard from PositionView objects.
 
     Args:
         views: List of PositionView objects with price and freshness info.
         demo_mode: When True, shows a visible "DEMO MODE" label in the header.
+        mock_mode: When True, shows a visible "MOCK PRICES (not real)" label.
     """
     views = views if views is not None else []
 
@@ -406,6 +408,24 @@ def build_dashboard(views: list | None = None, demo_mode: bool = False) -> ft.Co
                                     )
                                 ]
                                 if demo_mode
+                                else []
+                            ),
+                            *(
+                                [
+                                    ft.Container(
+                                        padding=4,
+                                        content=ft.Text(
+                                            mock_prices_label(),
+                                            size=12,
+                                            weight=ft.FontWeight.BOLD,
+                                            color=ft.Colors.ON_SURFACE,
+                                            bgcolor=ft.Colors.with_opacity(
+                                                0.2, ft.Colors.AMBER
+                                            ),
+                                        ),
+                                    )
+                                ]
+                                if mock_mode
                                 else []
                             ),
                             ft.Icon(

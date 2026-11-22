@@ -30,7 +30,7 @@ def test_demo_uses_temp_paths(tmp_path):
     db_path = tmp_path / "demo.db"
     config_path = tmp_path / "config.toml"
     ctx = build_context(
-        db_path=db_path, config_path=config_path, demo_mode=True
+        db_path=db_path, config_path=config_path, demo_mode=True, provider_name="mock"
     )
     try:
         assert ctx.demo_mode is True
@@ -51,7 +51,7 @@ def test_demo_db_not_real_data_dir(tmp_path):
     db_path = tmp_path / "demo.db"
     config_path = tmp_path / "config.toml"
     ctx = build_context(
-        db_path=db_path, config_path=config_path, demo_mode=True
+        db_path=db_path, config_path=config_path, demo_mode=True, provider_name="mock"
     )
     try:
         real_db = db.get_db_path()
@@ -67,7 +67,7 @@ def test_seed_demo_positions_only_in_demo_db(tmp_path):
 
     db_path = tmp_path / "demo.db"
     ctx = build_context(
-        db_path=db_path, config_path=tmp_path / "config.toml", demo_mode=True
+        db_path=db_path, config_path=tmp_path / "config.toml", demo_mode=True, provider_name="mock"
     )
     seed_demo_positions(db_path)
 
@@ -95,7 +95,7 @@ def test_seed_demo_positions_only_in_demo_db(tmp_path):
 def test_normal_mode_db_is_empty(tmp_path):
     """Normal (non-demo) mode starts with an empty database."""
     db_path = tmp_path / "app.db"
-    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
     try:
         assert ctx.demo_mode is False
         assert ctx.portfolio_repo.list() == []
@@ -139,7 +139,7 @@ def test_demo_position_count_and_types(tmp_path):
 
     db_path = tmp_path / "demo.db"
     ctx = build_context(
-        db_path=db_path, config_path=tmp_path / "config.toml", demo_mode=True
+        db_path=db_path, config_path=tmp_path / "config.toml", demo_mode=True, provider_name="mock"
     )
     seed_demo_positions(db_path)
 

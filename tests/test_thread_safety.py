@@ -293,7 +293,7 @@ class TestPortfolioServiceThreadSafety:
         db_path = tmp_path / "finance_tracker.db"
         db.open_database(db_path, backup=False)
         
-        ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+        ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
         service = PortfolioService(ctx.provider, cache=ctx.cache)
         
         async def run():
@@ -312,7 +312,7 @@ class TestPortfolioServiceThreadSafety:
         db_path = tmp_path / "finance_tracker.db"
         db.open_database(db_path, backup=False)
         
-        ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+        ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
         
         # Save a stock position so cache.get_quote is actually called
         ctx.portfolio_repo.save(AssetPosition(

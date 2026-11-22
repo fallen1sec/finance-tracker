@@ -168,3 +168,22 @@ def test_build_dashboard_root_scrollable():
     columns = _find_columns(control)
     assert columns, "expected a root Column in the dashboard tree"
     assert columns[0].scroll == ft.ScrollMode.AUTO
+
+
+def test_build_dashboard_mock_label_shown_when_mock_mode():
+    """The MOCK PRICES (not real) label is visible when mock_mode=True."""
+    control = build_dashboard([], mock_mode=True)
+    assert "MOCK PRICES (not real)" in _text_values(control)
+
+
+def test_build_dashboard_no_mock_label_when_yahoo_mode():
+    """No MOCK PRICES label in normal (yahoo) mode."""
+    control = build_dashboard([], mock_mode=False)
+    assert "MOCK PRICES (not real)" not in _text_values(control)
+
+
+def test_mock_prices_label_text_in_ui():
+    """The MOCK PRICES (not real) wording lives in ui/formatting."""
+    from src.ui.formatting import mock_prices_label
+
+    assert mock_prices_label() == "MOCK PRICES (not real)"

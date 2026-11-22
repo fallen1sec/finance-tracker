@@ -16,7 +16,7 @@ from src.errors import ProviderError
 def test_refresh_positions_fresh_price(tmp_path):
     """Fresh price from cache returns fresh status."""
     db_path = tmp_path / "app.db"
-    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
     try:
         # Save a position with quantity
         from src.models import AssetPosition, AssetType
@@ -53,7 +53,7 @@ def test_refresh_positions_stale_price(tmp_path, monkeypatch):
     """Stale cache price returns stale status when provider fails."""
     from datetime import timedelta
     db_path = tmp_path / "app.db"
-    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
     try:
         from src.models import AssetPosition, AssetType
         ctx.portfolio_repo.save(
@@ -96,7 +96,7 @@ def test_refresh_positions_stale_price(tmp_path, monkeypatch):
 def test_refresh_positions_unavailable_quantity_none(tmp_path):
     """Stock with quantity=None becomes unavailable."""
     db_path = tmp_path / "app.db"
-    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
     try:
         from src.models import AssetPosition, AssetType
         ctx.portfolio_repo.save(
@@ -125,7 +125,7 @@ def test_refresh_positions_unavailable_quantity_none(tmp_path):
 def test_refresh_positions_unavailable_cold_cache_failure(tmp_path, monkeypatch):
     """Cold cache failure results in unavailable status."""
     db_path = tmp_path / "app.db"
-    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
     try:
         from src.models import AssetPosition, AssetType
         ctx.portfolio_repo.save(
@@ -161,7 +161,7 @@ def test_refresh_positions_unavailable_cold_cache_failure(tmp_path, monkeypatch)
 def test_refresh_positions_manual_assets(tmp_path):
     """Real estate and savings get manual status."""
     db_path = tmp_path / "app.db"
-    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
     try:
         from src.models import AssetPosition, AssetType
         ctx.portfolio_repo.save(
@@ -207,7 +207,7 @@ def test_refresh_positions_warm_cache_provider_failure(tmp_path, monkeypatch):
     """Warm cache with provider failure returns stale status."""
     from datetime import timedelta
     db_path = tmp_path / "app.db"
-    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
     try:
         from src.models import AssetPosition, AssetType
         ctx.portfolio_repo.save(

@@ -15,7 +15,8 @@ from src.services.position_view import PositionView
 def test_build_context_wires_everything(tmp_path):
     db_path = tmp_path / "app.db"
     ctx = build_context(
-        db_path=db_path, config_path=tmp_path / "config.toml"
+        db_path=db_path, config_path=tmp_path / "config.toml",
+        provider_name="mock",
     )
     try:
         assert ctx.config == DEFAULTS
@@ -37,7 +38,7 @@ def test_build_context_uses_config_ttl(tmp_path):
     db_path = tmp_path / "app.db"
     config_file = tmp_path / "config.toml"
     config_file.write_text("price_ttl_minutes = 42\n", encoding="utf-8")
-    ctx = build_context(db_path=db_path, config_path=config_file)
+    ctx = build_context(db_path=db_path, config_path=config_file, provider_name="mock")
     try:
         assert ctx.cache.ttl.total_seconds() == 42 * 60
     finally:
@@ -68,7 +69,7 @@ def test_valid_config_has_no_error(tmp_path):
 def test_context_position_round_trip(tmp_path):
     """Positions saved through the repo are reloaded from disk exactly."""
     db_path = tmp_path / "app.db"
-    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
     try:
         ctx.portfolio_repo.save(
             AssetPosition(
@@ -83,7 +84,7 @@ def test_context_position_round_trip(tmp_path):
     finally:
         pass
 
-    ctx2 = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+    ctx2 = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
     try:
         positions = ctx2.portfolio_repo.list()
         assert len(positions) == 1
@@ -98,7 +99,7 @@ def test_context_position_round_trip(tmp_path):
 def test_build_context_leaves_all_tables_empty(tmp_path):
     """A freshly opened database must have zero rows in every application table."""
     db_path = tmp_path / "app.db"
-    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
     try:
         conn = db.get_connection(db_path)
         try:
@@ -117,7 +118,7 @@ def test_build_context_leaves_all_tables_empty(tmp_path):
 def test_startup_does_not_insert_positions_on_read_only_list(tmp_path):
     """Startup reads from the portfolio repo without writing new rows."""
     db_path = tmp_path / "app.db"
-    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml")
+    ctx = build_context(db_path=db_path, config_path=tmp_path / "config.toml", provider_name="mock")
     try:
         initial_count = ctx.portfolio_repo.list()
         assert initial_count == []
