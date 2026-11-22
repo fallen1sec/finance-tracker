@@ -69,6 +69,15 @@ async def build_page(page: ft.Page, ctx: AppContext) -> None:
     page.add(build_dashboard(views))
 
 
+def _page(page: ft.Page, ctx: AppContext) -> None:
+    """Load market data and render the dashboard onto ``page``.
+
+    Extracted from ``run_app`` so it can be tested directly; behaviour is
+    unchanged.
+    """
+    page.run_task(build_page, page, ctx)
+
+
 def run_app() -> int:
     """Top-level entry point. Returns a zero exit code on success."""
     _setup_logging()
@@ -79,11 +88,8 @@ def run_app() -> int:
         logger.error("Finance Tracker failed to start: %s", exc)
         return 1
 
-    def _page(page: ft.Page) -> None:
-        page.run_task(lambda: build_page(page, ctx))
-
     try:
-        ft.run(_page)
+        ft.run(lambda page: _page(page, ctx))
     except FinanceTrackerError as exc:
         logger.error("Finance Tracker failed: %s", exc)
         return 1
