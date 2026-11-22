@@ -147,3 +147,24 @@ def test_build_dashboard_pnl_percentage_zero_invested():
     assert control is not None
     # P&L% must be hidden when nothing is invested
     assert "%" not in "".join(_text_values(control))
+
+
+def _find_columns(control) -> list:
+    """Recursively collect all ft.Column controls in the tree."""
+    columns: list = []
+    if isinstance(control, ft.Column):
+        columns.append(control)
+    content = getattr(control, "content", None)
+    if content is not None:
+        columns.extend(_find_columns(content))
+    for child in getattr(control, "controls", []) or []:
+        columns.extend(_find_columns(child))
+    return columns
+
+
+def test_build_dashboard_root_scrollable():
+    """The root column must be vertically scrollable so all sections are reachable."""
+    control = build_dashboard([])
+    columns = _find_columns(control)
+    assert columns, "expected a root Column in the dashboard tree"
+    assert columns[0].scroll == ft.ScrollMode.AUTO

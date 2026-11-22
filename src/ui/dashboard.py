@@ -368,6 +368,7 @@ def build_dashboard(views: list | None = None, demo_mode: bool = False) -> ft.Co
             ),
             content=ft.Column(
                 expand=True,
+                scroll=ft.ScrollMode.AUTO,
                 spacing=16,
                 controls=[
                     ft.Row(
