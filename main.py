@@ -1,17 +1,94 @@
 """Unified cross-platform entry point for the Finance Tracker."""
 
+import argparse
 import asyncio
 import logging
 import sys
+import tempfile
+from decimal import Decimal
+from pathlib import Path
 
 import flet as ft
 
 from src.app_context import AppContext, build_context
 from src.errors import FinanceTrackerError
+from src.models import AssetPosition, AssetType
 from src.services.portfolio_service import PortfolioService
+from src.storage import db
+from src.storage.repositories import PortfolioRepo
 from src.ui.dashboard import build_dashboard
 
 logger = logging.getLogger(__name__)
+
+DEMO_POSITIONS: list[AssetPosition] = [
+    AssetPosition(
+        id="RELIANCE.NS",
+        asset_type=AssetType.STOCK,
+        name="Reliance Industries",
+        invested_amount=Decimal("150000.00"),
+        quantity=Decimal("10"),
+    ),
+    AssetPosition(
+        id="TCS.NS",
+        asset_type=AssetType.STOCK,
+        name="Tata Consultancy Services",
+        invested_amount=Decimal("200000.00"),
+        quantity=Decimal("5"),
+    ),
+    AssetPosition(
+        id="HDFCBANK.NS",
+        asset_type=AssetType.STOCK,
+        name="HDFC Bank",
+        invested_amount=Decimal("100000.00"),
+        quantity=Decimal("20"),
+    ),
+    AssetPosition(
+        id="BTC-INR",
+        asset_type=AssetType.CRYPTO,
+        name="Bitcoin",
+        invested_amount=Decimal("50000.00"),
+        quantity=Decimal("0.5"),
+    ),
+    AssetPosition(
+        id="MUMBAI-APT",
+        asset_type=AssetType.REAL_ESTATE,
+        name="Apartment (Mumbai)",
+        invested_amount=Decimal("5000000.00"),
+        current_value=Decimal("7500000.00"),
+    ),
+    AssetPosition(
+        id="EMERGENCY",
+        asset_type=AssetType.SAVINGS,
+        name="Emergency Fund",
+        invested_amount=Decimal("300000.00"),
+        current_value=Decimal("300000.00"),
+    ),
+    AssetPosition(
+        id="INFY.NS",
+        asset_type=AssetType.STOCK,
+        name="Infosys",
+        invested_amount=Decimal("80000.00"),
+        quantity=None,
+    ),
+]
+
+
+def seed_demo_positions(db_path: Path) -> None:
+    """Insert sample positions into the demo database only."""
+    repo = PortfolioRepo(db_path)
+    for position in DEMO_POSITIONS:
+        repo.save(position)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse command-line arguments."""
+    parser = argparse.ArgumentParser(description="Finance Tracker")
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Run in demo mode with sample data in a temporary directory.",
+    )
+    return parser.parse_args(argv)
 
 
 def _setup_logging() -> None:
@@ -22,7 +99,7 @@ def _setup_logging() -> None:
     )
 
 
-async def build_page(page: ft.Page, ctx: AppContext) -> None:
+async def build_page(page: ft.Page, ctx: AppContext, demo_mode: bool = False) -> None:
     """Load market data and render the dashboard onto ``page``."""
     if ctx.config_error:
         page.banner = ft.Banner(
@@ -66,30 +143,48 @@ async def build_page(page: ft.Page, ctx: AppContext) -> None:
 
     # Replace loading indicator with dashboard
     page.controls.clear()
-    page.add(build_dashboard(views))
+    page.add(build_dashboard(views, demo_mode=demo_mode))
 
 
-def _page(page: ft.Page, ctx: AppContext) -> None:
+def _page(page: ft.Page, ctx: AppContext, demo_mode: bool = False) -> None:
     """Load market data and render the dashboard onto ``page``.
 
     Extracted from ``run_app`` so it can be tested directly; behaviour is
     unchanged.
     """
-    page.run_task(build_page, page, ctx)
+    page.run_task(build_page, page, ctx, demo_mode)
 
 
 def run_app() -> int:
     """Top-level entry point. Returns a zero exit code on success."""
     _setup_logging()
+    args = parse_args()
+
     ctx = None
+    demo_mode = False
     try:
-        ctx = build_context()
+        if args.demo:
+            # Demo mode: everything lives in a temporary directory; the real
+            # database and config are never touched.
+            temp_dir = Path(tempfile.mkdtemp(prefix="finance-tracker-demo-"))
+            db_path = temp_dir / "finance_tracker.db"
+            config_path = temp_dir / "config.toml"
+            ctx = build_context(
+                db_path=db_path,
+                config_path=config_path,
+                demo_mode=True,
+            )
+            demo_mode = True
+            seed_demo_positions(db_path)
+            logger.info("demo mode: sample positions loaded into %s", db_path)
+        else:
+            ctx = build_context()
     except FinanceTrackerError as exc:
         logger.error("Finance Tracker failed to start: %s", exc)
         return 1
 
     try:
-        ft.run(lambda page: _page(page, ctx))
+        ft.run(lambda page: _page(page, ctx, demo_mode))
     except FinanceTrackerError as exc:
         logger.error("Finance Tracker failed: %s", exc)
         return 1

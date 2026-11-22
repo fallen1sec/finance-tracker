@@ -301,11 +301,12 @@ def build_positions_list(views: list) -> ft.Control:
     )
 
 
-def build_dashboard(views: list | None = None) -> ft.Control:
+def build_dashboard(views: list | None = None, demo_mode: bool = False) -> ft.Control:
     """Build the dashboard from PositionView objects.
 
     Args:
         views: List of PositionView objects with price and freshness info.
+        demo_mode: When True, shows a visible "DEMO MODE" label in the header.
     """
     views = views if views is not None else []
 
@@ -387,6 +388,24 @@ def build_dashboard(views: list | None = None) -> ft.Control:
                                         color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE),
                                     ),
                                 ],
+                            ),
+                            *(
+                                [
+                                    ft.Container(
+                                        padding=4,
+                                        content=ft.Text(
+                                            "DEMO MODE",
+                                            size=12,
+                                            weight=ft.FontWeight.BOLD,
+                                            color=ft.Colors.ON_SURFACE,
+                                            bgcolor=ft.Colors.with_opacity(
+                                                0.2, ft.Colors.AMBER
+                                            ),
+                                        ),
+                                    )
+                                ]
+                                if demo_mode
+                                else []
                             ),
                             ft.Icon(
                                 ft.Icons.SPA,

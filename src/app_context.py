@@ -44,6 +44,7 @@ class AppContext:
     settings_repo: SettingsRepo
     snapshot_repo: SnapshotRepo
     config_error: Optional[str] = None
+    demo_mode: bool = False
 
 
 def load_config_with_fallback(path=None) -> tuple[AppConfig, Optional[str]]:
@@ -64,6 +65,7 @@ def build_context(
     provider_name: str = "mock",
     db_path=None,
     config_path=None,
+    demo_mode: bool = False,
 ) -> AppContext:
     """Load config, open the database, and wire every dependency together."""
     config, config_error = load_config_with_fallback(config_path)
@@ -93,4 +95,5 @@ def build_context(
         settings_repo=SettingsRepo(db_path),
         snapshot_repo=SnapshotRepo(db_path),
         config_error=config_error,
+        demo_mode=demo_mode,
     )
