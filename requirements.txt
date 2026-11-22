@@ -1,4 +1,7 @@
-platformdirs>=4.0.0
-tomli_w>=1.0.0
-pytest>=8.0.0
-hypothesis>=6.0.0
+flet==1.1.2
+flet-charts==1.1.2
+flet-desktop==1.1.2
+yfinance==1.8.0
+tomli-w==1.2.0
+pytest==9.2.0
+hypothesis==6.170.15
