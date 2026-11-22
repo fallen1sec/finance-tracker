@@ -5,12 +5,17 @@ from decimal import Decimal
 from typing import List
 
 from src import calculations
+from src.calculations import ROUNDING
 from src.services.position_view import PositionView
 
 
 @dataclass(frozen=True)
 class PortfolioSummary:
-    """Aggregated portfolio summary with freshness metadata."""
+    """Aggregated portfolio summary with freshness metadata.
+
+    Plain data only: display wording (notes, percentage labels) lives in
+    the UI layer.
+    """
 
     total_invested: Decimal
     total_value: Decimal
@@ -19,33 +24,22 @@ class PortfolioSummary:
     includes_stale: bool
 
     @property
-    def pnl_percentage(self) -> str:
+    def pnl_percentage(self) -> Decimal | None:
+        """P&L as a percentage of total invested, or None when nothing invested."""
         if self.total_invested == 0:
-            return "no positions yet"
-        return f"{(self.total_pnl / self.total_invested * 100):.1f}% all-time"
-
-    @property
-    def notes(self) -> List[str]:
-        notes = []
-        if self.excluded_count > 0:
-            notes.append(
-                f"{self.excluded_count} holding{'s' if self.excluded_count > 1 else ''} "
-                f"have no price and are excluded from totals"
-            )
-        if self.includes_stale:
-            notes.append("Totals include stale prices")
-        return notes
+            return None
+        return (self.total_pnl / self.total_invested * Decimal(100)).quantize(
+            Decimal("0.1"), rounding=ROUNDING
+        )
 
 
-def summarize(views: List["PositionView"]) -> PortfolioSummary:
+def summarize(views: List[PositionView]) -> PortfolioSummary:
     """Compute portfolio summary from PositionView objects.
 
     INCLUDED: fresh, stale, manual
     EXCLUDED: unavailable only (NOT manual)
     Excluded views contribute to neither total_invested nor total_value.
     """
-    from src.services.position_view import PositionView
-
     priced_views = [v for v in views if v.has_price()]
     unavailable_count = len(views) - len(priced_views)
 

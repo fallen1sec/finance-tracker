@@ -14,7 +14,12 @@ from src import calculations
 from src.models import AssetPosition, AssetType
 from src.services.summary import summarize
 from src.services.position_view import PositionView
-from src.ui.chart_adapter import to_chart_float
+from src.ui.chart_adapter import axis_position_to_float, to_chart_float
+from src.ui.formatting import (
+    excluded_holdings_note,
+    pnl_percentage_label,
+    stale_totals_note,
+)
 
 
 SAMPLE_POSITIONS: list[AssetPosition] = [
@@ -111,7 +116,7 @@ def build_growth_chart(snapshots: list[dict]) -> fch.LineChart:
     ]
     bottom_labels = [
         fch.ChartAxisLabel(
-            value=float(m),
+            value=axis_position_to_float(m),
             label=ft.Container(
                 margin=ft.Margin(top=10),
                 content=ft.Text(
@@ -321,8 +326,14 @@ def build_dashboard(views: list | None = None) -> ft.Control:
         calculations.DEFAULT_INVESTMENT_TERM_MONTHS,
     )
 
-    # P&L subtitle
-    pnl_subtitle = summary.pnl_percentage
+    # P&L subtitle: percentage hidden when nothing is invested; notes live in ui/
+    pnl_text = pnl_percentage_label(summary.pnl_percentage)
+    note_texts: list[str] = []
+    if summary.excluded_count > 0:
+        note_texts.append(excluded_holdings_note(summary.excluded_count))
+    if summary.includes_stale:
+        note_texts.append(stale_totals_note())
+    subtitle = " · ".join(part for part in (pnl_text, *note_texts) if part)
 
     stats = [
         _stat_card(
@@ -338,7 +349,7 @@ def build_dashboard(views: list | None = None) -> ft.Control:
         _stat_card(
             "Total P&L",
             f"₹{summary.total_pnl:,.2f}",
-            f"{summary.pnl_percentage}{' · ' + ' · '.join(summary.notes) if summary.notes else ''}",
+            subtitle,
         ),
         _stat_card(
             "SIP Future Value",

@@ -19,5 +19,6 @@ class PositionView:
     status: Literal["fresh", "stale", "unavailable", "manual"]
 
     def has_price(self) -> bool:
-        """Return True if this view has a usable price (fresh or stale)."""
+        """Return True if this view has a usable price (fresh, stale or manual)
+        and a value is present."""
         return self.status in ("fresh", "stale", "manual") and self.value is not None

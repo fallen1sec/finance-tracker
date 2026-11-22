@@ -139,3 +139,41 @@ def test_summarize_mixed_all_statuses():
     assert summary.total_value == 1234.50 + 1000 + 600  # 2834.50
     assert summary.excluded_count == 1
     assert summary.includes_stale is True
+
+
+def test_summarize_pnl_percentage_hidden_when_zero_invested():
+    """P&L percentage is None when total_invested is 0 (hidden in UI)."""
+    pos = AssetPosition(
+        id="test",
+        asset_type=AssetType.STOCK,
+        name="Test",
+        invested_amount=Decimal("0"),
+        current_value=Decimal("100"),
+        quantity=Decimal("10"),
+    )
+    view = PositionView(
+        position=pos,
+        price=Decimal("10"),
+        value=Decimal("100"),
+        fetched_at=None,
+        status="fresh",
+    )
+    summary = summarize([view])
+    assert summary.total_invested == 0
+    assert summary.total_value == 100
+    assert summary.pnl_percentage is None
+
+
+def test_summarize_pnl_percentage_is_decimal():
+    """P&L percentage is a Decimal rounded with ROUNDING, not a wording string."""
+    view = _make_view(
+        status="fresh",
+        price="123.45",
+        fetched_at="2026-01-15T10:30:00+05:30",
+        quantity="10",
+        invested_amount="1000",
+    )
+    summary = summarize([view])
+    # P&L 234.50 on 1000 invested -> 23.45% -> 23.5 with ROUNDING at 0.1
+    assert isinstance(summary.pnl_percentage, Decimal)
+    assert summary.pnl_percentage == Decimal("23.5")

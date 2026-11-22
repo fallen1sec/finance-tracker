@@ -3,12 +3,26 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 
+import flet as ft
 import pytest
 
 from src.models import AssetPosition, AssetType
 from src.services.position_view import PositionView
 from src.services.summary import summarize
 from src.ui.dashboard import build_dashboard
+
+
+def _text_values(control) -> list[str]:
+    """Collect every ft.Text value in the control tree."""
+    values: list[str] = []
+    if isinstance(control, ft.Text):
+        values.append(control.value or "")
+    content = getattr(control, "content", None)
+    if content is not None:
+        values.extend(_text_values(content))
+    for child in getattr(control, "controls", []) or []:
+        values.extend(_text_values(child))
+    return values
 
 
 def _make_view(
@@ -131,3 +145,5 @@ def test_build_dashboard_pnl_percentage_zero_invested():
     )
     control = build_dashboard([view])
     assert control is not None
+    # P&L% must be hidden when nothing is invested
+    assert "%" not in "".join(_text_values(control))
