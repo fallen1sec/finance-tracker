@@ -2,7 +2,6 @@
 
 import logging
 from decimal import Decimal
-from datetime import datetime
 from typing import Optional
 
 from src.errors import ProviderError
@@ -36,8 +35,9 @@ class PortfolioService:
         Real-estate and savings positions have no ticker symbol and are
         returned with their invested amount as the value and a "manual" status.
         With a cache, a symbol whose provider call failed gets a "stale" or
-        "unavailable" status; without a cache, a total failure raises
-        :class:`~src.errors.ProviderError`.
+        "unavailable" status. Without a cache, a provider failure and an
+        empty result behave the same way: every fetched position becomes
+        "unavailable" and the manual positions are still included.
         """
         symbols = [
             p.id
@@ -76,11 +76,21 @@ class PortfolioService:
         return views
 
     def _refresh_via_provider(self, positions: list[AssetPosition], symbols: list[str]) -> list["PositionView"]:
-        """Refresh prices directly from provider (no cache)."""
+        """Refresh prices directly from provider (no cache).
+
+        A ``ProviderError`` and an empty result are treated identically: all
+        stock/crypto positions become "unavailable" while manual positions
+        are still included. Timestamps are never invented here: a view is
+        "fresh" only when the quote carries a timezone-aware timestamp,
+        otherwise it is "unavailable" (never "stale", never a naive datetime).
+        """
         try:
             quotes = self.provider.get_quotes(symbols)
-        except ProviderError as exc:
-            # Provider failed - return unavailable for all requested symbols
+        except ProviderError:
+            quotes = {}
+
+        if not quotes:
+            logger.warning("provider returned no usable quotes for %d symbols", len(symbols))
             views = []
             for p in positions:
                 if p.asset_type in (AssetType.STOCK, AssetType.CRYPTO):
@@ -96,39 +106,30 @@ class PortfolioService:
                     views.append(PositionView(
                         position=p,
                         price=None,
-                        value=p.current_value if p.current_value is not None else p.invested_amount,
+                        value=value,
                         fetched_at=None,
                         status="manual"
                     ))
             return views
-        
-        if not quotes:
-            raise ProviderError(f"provider returned no quotes for symbols: {symbols}")
 
         views = []
         for p in positions:
             if p.asset_type in (AssetType.STOCK, AssetType.CRYPTO):
-                if p.id in quotes:
-                    quote = quotes[p.id]
-                    price = quote.price
-                    fetched_at = quote.timestamp if quote.timestamp else datetime.now()
-                    if p.quantity is not None:
-                        value = holding_value(p.quantity, price)
-                        views.append(PositionView(
-                            position=p,
-                            price=price,
-                            value=value,
-                            fetched_at=fetched_at,
-                            status="fresh"
-                        ))
-                    else:
-                        views.append(PositionView(
-                            position=p,
-                            price=None,
-                            value=None,
-                            fetched_at=None,
-                            status="unavailable"
-                        ))
+                quote = quotes.get(p.id)
+                if (
+                    quote is not None
+                    and p.quantity is not None
+                    and quote.timestamp is not None
+                    and quote.timestamp.tzinfo is not None
+                ):
+                    value = holding_value(p.quantity, quote.price)
+                    views.append(PositionView(
+                        position=p,
+                        price=quote.price,
+                        value=value,
+                        fetched_at=quote.timestamp,
+                        status="fresh"
+                    ))
                 else:
                     views.append(PositionView(
                         position=p,
@@ -154,9 +155,11 @@ class PortfolioService:
         ``Cache.get_quote`` raises ``ProviderError`` only when the cache is
         cold and the provider failed; a warm cache already returns the stale
         value. A failure for one symbol must not blank the whole dashboard,
-        so it is logged and that position gets an appropriate status.
+        so it becomes an appropriate status and only the failure count is
+        logged (logs must never contain ticker symbols).
         """
         views = []
+        failures = 0
         for p in positions:
             if p.asset_type in (AssetType.REAL_ESTATE, AssetType.SAVINGS):
                 value = p.current_value if p.current_value is not None else p.invested_amount
@@ -171,8 +174,8 @@ class PortfolioService:
 
             try:
                 cached = self.cache.get_quote(p.id)
-            except ProviderError as exc:
-                logger.warning("no quote available for %s: %s", p.id, exc)
+            except ProviderError:
+                failures += 1
                 views.append(PositionView(
                     position=p,
                     price=None,
@@ -205,4 +208,6 @@ class PortfolioService:
                     status="unavailable"
                 ))
 
+        if failures:
+            logger.warning("no quote available for %d positions", failures)
         return views
