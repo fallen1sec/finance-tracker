@@ -67,20 +67,20 @@ class Cache:
         try:
             quotes = self.provider.get_quotes([symbol])
         except PROVIDER_FAILURE_ERRORS as exc:
+            # Log only the exception type: neither the symbol nor str(exc)
+            # may reach the logs, because provider messages can embed symbols.
             logger.warning(
-                "market data provider fetch failed for symbol %s: %s: %s",
-                symbol,
+                "market data provider fetch failed: %s",
                 type(exc).__name__,
-                exc,
             )
             if cached is not None:
                 return CachedQuote(quote=cached.quote, fetched_at=cached.fetched_at, is_stale=True)
-            raise ProviderError(f"market provider failed for symbol {symbol}")
+            raise ProviderError("market provider failed")
         quote = quotes.get(symbol)
         if quote is None:
             if cached is not None:
                 return CachedQuote(quote=cached.quote, fetched_at=cached.fetched_at, is_stale=True)
-            raise ProviderError(f"provider returned no quote for symbol {symbol}")
+            raise ProviderError("provider returned no quote")
         fetched_at = quote.timestamp or now
         self.price_cache_repo.save_quote(symbol, quote.price, "INR", fetched_at.isoformat(), "cache")
         return CachedQuote(quote=quote.price, fetched_at=fetched_at, is_stale=False)

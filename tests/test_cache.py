@@ -1,5 +1,6 @@
 """Commit 3 tests: TTL price cache behavior."""
 
+import logging
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -135,6 +136,92 @@ def test_cache_unexpected_provider_bug_propagates(tmp_path):
             cache.get_quote("nippon-lc")
     finally:
         pass
+
+
+class EmptyProvider:
+    """Provider that succeeds but returns no quote for any symbol."""
+
+    def get_quotes(self, symbols):
+        return {}
+
+
+class SymbolLeakingProvider:
+    """Provider whose exception message embeds the ticker symbol."""
+
+    def get_quotes(self, symbols):
+        raise RuntimeError("quote lookup failed for symbol INFY")
+
+
+def cache_logs(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "src.storage.cache"]
+
+
+def test_point1_provider_failure_logs_type_only(tmp_path, caplog):
+    """Failure log carries the exception type name, no symbol, no str(exc)."""
+    db_path, repo = _open(tmp_path)
+    cache = Cache(repo, FailingProvider(), ttl=timedelta(minutes=5), clock=FakeClock())
+    with caplog.at_level(logging.WARNING, logger="src.storage.cache"):
+        with pytest.raises(ProviderError):
+            cache.get_quote("RELIANCE")
+    logs = cache_logs(caplog)
+    assert logs == ["market data provider fetch failed: RuntimeError"]
+    assert "RELIANCE" not in " ".join(logs)
+
+
+def test_point2_cold_provider_failure_error_has_no_symbol(tmp_path):
+    """Raised ProviderError uses the fixed message, never the symbol."""
+    db_path, repo = _open(tmp_path)
+    cache = Cache(repo, FailingProvider(), ttl=timedelta(minutes=5), clock=FakeClock())
+    with pytest.raises(ProviderError, match="^market provider failed$") as excinfo:
+        cache.get_quote("RELIANCE")
+    assert "RELIANCE" not in str(excinfo.value)
+
+
+def test_point2_cold_missing_quote_error_has_no_symbol(tmp_path):
+    """Missing-quote cold failure raises 'provider returned no quote'."""
+    db_path, repo = _open(tmp_path)
+    cache = Cache(repo, EmptyProvider(), ttl=timedelta(minutes=5), clock=FakeClock())
+    with pytest.raises(ProviderError, match="^provider returned no quote$") as excinfo:
+        cache.get_quote("TATAMOTORS")
+    assert "TATAMOTORS" not in str(excinfo.value)
+
+
+def test_point4_leaky_exception_message_never_surfaces(tmp_path, caplog):
+    """Exception text containing the symbol stays out of both log and error."""
+    db_path, repo = _open(tmp_path)
+    cache = Cache(repo, SymbolLeakingProvider(), ttl=timedelta(minutes=5), clock=FakeClock())
+    with caplog.at_level(logging.WARNING, logger="src.storage.cache"):
+        with pytest.raises(ProviderError) as excinfo:
+            cache.get_quote("INFY")
+    assert "INFY" not in str(excinfo.value)
+    assert "INFY" not in " ".join(cache_logs(caplog))
+    assert "market data provider fetch failed: RuntimeError" in cache_logs(caplog)
+
+
+def test_point4_warm_cache_stale_fallback_symbol_free(tmp_path, caplog):
+    """Warm-cache stale fallback still works and logs nothing about the symbol."""
+    clock = FakeClock()
+    db_path, repo = _open(tmp_path)
+    cache = Cache(repo, SymbolLeakingProvider(), ttl=timedelta(minutes=5), clock=clock)
+    repo.save_quote("INFY", Decimal("100"), "INR", clock.now().isoformat(), "test")
+    clock._now = datetime(2026, 11, 4, 18, 0, tzinfo=timezone.utc)
+    with caplog.at_level(logging.WARNING, logger="src.storage.cache"):
+        result = cache.get_quote("INFY")
+    assert result.is_stale is True
+    assert result.quote == Decimal("100")
+    assert "INFY" not in " ".join(cache_logs(caplog))
+
+
+def test_missing_quote_warm_returns_stale(tmp_path):
+    """Behaviour unchanged: warm cache + missing quote still yields stale value."""
+    clock = FakeClock()
+    db_path, repo = _open(tmp_path)
+    cache = Cache(repo, EmptyProvider(), ttl=timedelta(minutes=5), clock=clock)
+    repo.save_quote("TATAMOTORS", Decimal("400"), "INR", clock.now().isoformat(), "test")
+    clock._now = datetime(2026, 11, 4, 18, 0, tzinfo=timezone.utc)
+    result = cache.get_quote("TATAMOTORS")
+    assert result.is_stale is True
+    assert result.quote == Decimal("400")
 
 
 def test_migration_003_applies_on_v2_db_with_backup(tmp_path, monkeypatch):
