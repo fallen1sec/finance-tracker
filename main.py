@@ -25,29 +25,33 @@ DEMO_POSITIONS: list[AssetPosition] = [
         id="RELIANCE.NS",
         asset_type=AssetType.STOCK,
         name="Reliance Industries",
-        invested_amount=Decimal("150000.00"),
+        # ~10 shares bought around 1,150 vs ~1,380 market price
+        invested_amount=Decimal("11500.00"),
         quantity=Decimal("10"),
     ),
     AssetPosition(
         id="TCS.NS",
         asset_type=AssetType.STOCK,
         name="Tata Consultancy Services",
-        invested_amount=Decimal("200000.00"),
+        # ~5 shares bought around 2,600 vs ~3,100 market price
+        invested_amount=Decimal("13000.00"),
         quantity=Decimal("5"),
     ),
     AssetPosition(
         id="HDFCBANK.NS",
         asset_type=AssetType.STOCK,
         name="HDFC Bank",
-        invested_amount=Decimal("100000.00"),
+        # ~20 shares bought around 1,450 vs ~1,800 market price
+        invested_amount=Decimal("29000.00"),
         quantity=Decimal("20"),
     ),
     AssetPosition(
         id="BTC-INR",
         asset_type=AssetType.CRYPTO,
         name="Bitcoin",
-        invested_amount=Decimal("50000.00"),
-        quantity=Decimal("0.5"),
+        # 0.01 BTC bought around 46.00 Lakh vs ~57.00 Lakh market price
+        invested_amount=Decimal("46000.00"),
+        quantity=Decimal("0.01"),
     ),
     AssetPosition(
         id="MUMBAI-APT",
