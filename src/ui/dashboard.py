@@ -1,7 +1,8 @@
 """Flet dashboard UI for the Finance Tracker.
 
-Builds the cross-platform visual layout: header, stat cards, growth line
-chart (flet-charts) and asset positions list.
+Builds the cross-platform visual layout: header, stat cards and asset
+positions list. ``build_growth_chart`` is kept for a future real-holdings
+chart but is not rendered by ``build_dashboard``.
 """
 
 import flet as ft
@@ -10,7 +11,6 @@ import flet_charts as fch
 from decimal import Decimal
 from dataclasses import replace
 
-from src import calculations
 from src.models import AssetPosition, AssetType
 from src.services.summary import summarize
 from src.services.position_view import PositionView
@@ -314,21 +314,6 @@ def build_dashboard(views: list | None = None, demo_mode: bool = False, mock_mod
 
     summary = summarize(views)
 
-    # SIP simulation (unchanged)
-    snapshots = calculations.simulate_sip(
-        calculations.DEFAULT_MONTHLY_INVESTMENT,
-        calculations.DEFAULT_ANNUAL_GROWTH_RATE,
-        calculations.DEFAULT_INVESTMENT_TERM_MONTHS,
-    )
-    final_value = snapshots[-1]["balance"]
-    invested = calculations.DEFAULT_MONTHLY_INVESTMENT * calculations.DEFAULT_INVESTMENT_TERM_MONTHS
-    total_pnl = final_value - invested
-    sip_fv = calculations.sip_future_value(
-        calculations.DEFAULT_MONTHLY_INVESTMENT,
-        calculations.DEFAULT_ANNUAL_GROWTH_RATE,
-        calculations.DEFAULT_INVESTMENT_TERM_MONTHS,
-    )
-
     # P&L subtitle: percentage hidden when nothing is invested; notes live in ui/
     pnl_text = pnl_percentage_label(summary.pnl_percentage)
     note_texts: list[str] = []
@@ -353,12 +338,6 @@ def build_dashboard(views: list | None = None, demo_mode: bool = False, mock_mod
             "Total P&L",
             f"₹{summary.total_pnl:,.2f}",
             subtitle,
-        ),
-        _stat_card(
-            "SIP Future Value",
-            f"₹{sip_fv:,.2f}",
-            f"₹{calculations.DEFAULT_MONTHLY_INVESTMENT:,.0f}/mo · "
-            f"{calculations.DEFAULT_INVESTMENT_TERM_MONTHS // 12} yrs",
         ),
     ]
 
@@ -439,27 +418,6 @@ def build_dashboard(views: list | None = None, demo_mode: bool = False, mock_mod
                         spacing=12,
                         run_spacing=12,
                         controls=stats,
-                    ),
-                    ft.Container(
-                        padding=16,
-                        bgcolor=ft.Colors.with_opacity(0.05, ft.Colors.BLUE_GREY),
-                        border=ft.Border.all(1, ft.Colors.with_opacity(0.2, ft.Colors.BLUE_GREY)),
-                        border_radius=12,
-                        content=ft.Column(
-                            spacing=8,
-                            controls=[
-                                ft.Text(
-                                    "Investment Growth",
-                                    size=16,
-                                    weight=ft.FontWeight.BOLD,
-                                    color=ft.Colors.ON_SURFACE,
-                                ),
-                                ft.Container(
-                                    height=300,
-                                    content=build_growth_chart(snapshots),
-                                ),
-                            ],
-                        ),
                     ),
                     ft.Container(
                         padding=16,

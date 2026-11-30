@@ -182,6 +182,40 @@ def test_build_dashboard_no_mock_label_when_yahoo_mode():
     assert "MOCK PRICES (not real)" not in _text_values(control)
 
 
+def test_dashboard_has_no_simulated_sip_content():
+    """5c-0: dashboard shows only real holdings — no SIP card, no growth chart.
+
+    The removed sections used to render the fixed simulated numbers from
+    calculations.simulate_sip / sip_future_value; none of that may appear.
+    """
+    from src import calculations
+
+    control = build_dashboard([_make_view()])
+    joined = " ".join(_text_values(control))
+
+    assert "SIP" not in joined
+    assert "Investment Growth" not in joined
+
+    sip_fv = calculations.sip_future_value(
+        calculations.DEFAULT_MONTHLY_INVESTMENT,
+        calculations.DEFAULT_ANNUAL_GROWTH_RATE,
+        calculations.DEFAULT_INVESTMENT_TERM_MONTHS,
+    )
+    final_balance = calculations.simulate_sip(
+        calculations.DEFAULT_MONTHLY_INVESTMENT,
+        calculations.DEFAULT_ANNUAL_GROWTH_RATE,
+        calculations.DEFAULT_INVESTMENT_TERM_MONTHS,
+    )[-1]["balance"]
+    assert f"₹{sip_fv:,.2f}" not in joined
+    assert f"₹{final_balance:,.2f}" not in joined
+    assert f"₹{calculations.DEFAULT_MONTHLY_INVESTMENT:,.0f}/mo" not in joined
+
+    # The three real stat cards remain.
+    assert "Portfolio Invested" in joined
+    assert "Portfolio Value" in joined
+    assert "Total P&L" in joined
+
+
 def test_mock_prices_label_text_in_ui():
     """The MOCK PRICES (not real) wording lives in ui/formatting."""
     from src.ui.formatting import mock_prices_label
