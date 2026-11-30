@@ -5,6 +5,7 @@ import asyncio
 import logging
 import sys
 import tempfile
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from src.app_context import AppContext, build_context
 from src.errors import FinanceTrackerError
 from src.models import AssetPosition, AssetType
 from src.services.portfolio_service import PortfolioService
+from src.services.snapshot_service import record_daily_snapshot
 from src.storage import db
 from src.storage.repositories import PortfolioRepo
 from src.ui.dashboard import build_dashboard
@@ -144,6 +146,12 @@ async def build_page(page: ft.Page, ctx: AppContext, demo_mode: bool = False, mo
     service = PortfolioService(ctx.provider, cache=ctx.cache)
     try:
         views = await asyncio.to_thread(service.refresh_positions, positions)
+        if not demo_mode and not mock_mode:
+            # Real runs record one daily snapshot; demo and mock data must
+            # never reach the snapshots table.
+            await asyncio.to_thread(
+                record_daily_snapshot, views, ctx.snapshot_repo, date.today()
+            )
     except Exception as exc:
         logger.exception("Failed to refresh prices")
         page.controls.clear()

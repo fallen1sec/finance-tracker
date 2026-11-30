@@ -250,6 +250,43 @@ class SnapshotRepo:
         finally:
             conn.close()
 
+    def upsert_day(self, period: str, value: Decimal) -> str:
+        """Insert or update the single snapshot row for one day.
+
+        Connections run in autocommit mode, so the check and the write are
+        wrapped in one explicit BEGIN IMMEDIATE transaction. Returns
+        "updated" when a row with this period_start exists (value_dec and
+        created_at are replaced) and "inserted" otherwise.
+        """
+        conn = self._get_conn()
+        success = False
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            now = datetime.now(timezone.utc).isoformat()
+            row = conn.execute(
+                "SELECT id FROM snapshots WHERE period_start = ? LIMIT 1",
+                (period,),
+            ).fetchone()
+            if row is not None:
+                conn.execute(
+                    "UPDATE snapshots SET value_dec = ?, created_at = ? WHERE id = ?",
+                    (format(value, "f"), now, row[0]),
+                )
+                outcome = "updated"
+            else:
+                conn.execute(
+                    "INSERT INTO snapshots (period_start, value_dec, created_at) VALUES (?, ?, ?)",
+                    (period, format(value, "f"), now),
+                )
+                outcome = "inserted"
+            conn.commit()
+            success = True
+            return outcome
+        finally:
+            if not success:
+                conn.rollback()
+            conn.close()
+
     def between(self, start: str, end: str, bucket: int) -> list[Snapshot]:
         conn = self._get_conn()
         try:

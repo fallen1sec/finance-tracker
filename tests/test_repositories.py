@@ -98,6 +98,50 @@ def test_snapshot_repo_between_buckets(tmp_path):
     assert snapshots[1].value == Decimal("110")
 
 
+def _snapshot_row_count(db_path) -> int:
+    conn = db.get_connection(db_path)
+    try:
+        return conn.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_snapshot_repo_upsert_day_insert_then_update(tmp_path):
+    """First call inserts, second call same day updates; exactly one row."""
+    db_path = _open_db(tmp_path)
+    repo = SnapshotRepo(db_path)
+    assert repo.upsert_day("2026-11-30", Decimal("123456.78")) == "inserted"
+    assert repo.upsert_day("2026-11-30", Decimal("130000.50")) == "updated"
+    assert _snapshot_row_count(db_path) == 1
+    rows = repo.between("2026-11-01", "2026-11-30", bucket=0)
+    assert len(rows) == 1
+    assert rows[0].value == Decimal("130000.50")
+    assert isinstance(rows[0].value, Decimal)
+
+
+def test_snapshot_repo_upsert_day_different_days_give_two_rows(tmp_path):
+    db_path = _open_db(tmp_path)
+    repo = SnapshotRepo(db_path)
+    assert repo.upsert_day("2026-11-29", Decimal("100.00")) == "inserted"
+    assert repo.upsert_day("2026-11-30", Decimal("110.00")) == "inserted"
+    assert _snapshot_row_count(db_path) == 2
+
+
+def test_snapshot_repo_upsert_day_value_plain_decimal_text(tmp_path):
+    """Stored value is format(value, 'f') text that reads back exactly."""
+    db_path = _open_db(tmp_path)
+    repo = SnapshotRepo(db_path)
+    repo.upsert_day("2026-11-30", Decimal("99999999.05"))
+    conn = db.get_connection(db_path)
+    try:
+        raw = conn.execute(
+            "SELECT value_dec FROM snapshots WHERE period_start = ?", ("2026-11-30",)
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert raw == "99999999.05"
+
+
 def test_settings_repo_roundtrip(tmp_path):
     db_path = _open_db(tmp_path)
     repo = SettingsRepo(db_path)
