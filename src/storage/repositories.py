@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Optional
 
+from src.errors import StorageError
 from src.models import AssetPosition, AssetType, Quote
 from src.storage import db
 from src.storage.money import from_paise, to_paise
@@ -28,6 +29,7 @@ class PortfolioRepo:
         return db.get_connection(self._db_path)
 
     def save(self, position: AssetPosition) -> None:
+        """Overwrites any existing id silently; user-facing forms must use add()/update() instead."""
         conn = self._get_conn()
         try:
             now = datetime.now(timezone.utc).isoformat()
@@ -56,6 +58,70 @@ class PortfolioRepo:
                     now,
                 ),
             )
+        finally:
+            conn.close()
+
+    def add(self, position: AssetPosition) -> None:
+        """Insert a new holding, refusing to silently overwrite an existing id.
+
+        A single INSERT ... ON CONFLICT DO NOTHING statement is atomic, so a
+        concurrent add of the same id cannot slip through a check-then-write
+        gap. Raises StorageError with a message that carries no position data.
+        """
+        conn = self._get_conn()
+        try:
+            now = datetime.now(timezone.utc).isoformat()
+            cursor = conn.execute(
+                """
+                INSERT INTO portfolio_positions
+                    (id, asset_type, name, invested_paise, current_value_paise, quantity_dec, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO NOTHING
+                """,
+                (
+                    position.id,
+                    position.asset_type.value,
+                    position.name,
+                    to_paise(position.invested_amount),
+                    to_paise(position.current_value) if position.current_value is not None else None,
+                    format(position.quantity, "f") if position.quantity is not None else None,
+                    now,
+                    now,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise StorageError("a holding with this symbol already exists")
+        finally:
+            conn.close()
+
+    def update(self, position: AssetPosition) -> None:
+        """Update an existing holding by id and asset_type.
+
+        Never rewrites id, asset_type or created_at. Raises StorageError when
+        no matching row exists; the message carries no position data.
+        """
+        conn = self._get_conn()
+        try:
+            now = datetime.now(timezone.utc).isoformat()
+            cursor = conn.execute(
+                """
+                UPDATE portfolio_positions
+                SET name = ?, invested_paise = ?, current_value_paise = ?,
+                    quantity_dec = ?, updated_at = ?
+                WHERE id = ? AND asset_type = ?
+                """,
+                (
+                    position.name,
+                    to_paise(position.invested_amount),
+                    to_paise(position.current_value) if position.current_value is not None else None,
+                    format(position.quantity, "f") if position.quantity is not None else None,
+                    now,
+                    position.id,
+                    position.asset_type.value,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise StorageError("holding not found")
         finally:
             conn.close()
 

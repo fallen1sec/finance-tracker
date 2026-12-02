@@ -1,12 +1,16 @@
 """Commit 2 tests: repository layer round-trips and behavior."""
 
+import threading
+import time
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+from src.errors import StorageError
 from src.models import AssetPosition, AssetType
 from src.storage import db
+from src.storage.money import to_paise
 from src.storage.repositories import (
     PortfolioRepo,
     PriceCacheRepo,
@@ -186,3 +190,143 @@ def test_portfolio_repo_quantity_roundtrip(tmp_path):
     
     re = loaded["re-001"]
     assert re.quantity is None
+
+
+# ---- 6a: add() / update() refuse silent overwrite
+
+
+def _infy(name="Infosys", invested="11500.00", current=None, qty="10"):
+    return AssetPosition(
+        id="INFY.NS",
+        asset_type=AssetType.STOCK,
+        name=name,
+        invested_amount=Decimal(invested),
+        current_value=Decimal(current) if current else None,
+        quantity=Decimal(qty) if qty else None,
+    )
+
+
+def _raw_row(db_path):
+    conn = db.get_connection(db_path)
+    try:
+        return conn.execute(
+            "SELECT created_at, updated_at FROM portfolio_positions WHERE id = ?",
+            ("INFY.NS",),
+        ).fetchone()
+    finally:
+        conn.close()
+
+
+def test_add_inserts_and_get_returns_identical_fields(tmp_path):
+    db_path = _open_db(tmp_path)
+    repo = PortfolioRepo(db_path)
+    original = _infy(current="15900.00")
+    repo.add(original)
+    assert repo.get("INFY.NS") == original
+
+
+def test_add_existing_id_raises_and_leaves_row_unchanged(tmp_path):
+    db_path = _open_db(tmp_path)
+    repo = PortfolioRepo(db_path)
+    original = _infy(current="15900.00")
+    repo.add(original)
+    rival = _infy(name="Smash Replacement", invested="1.00", current="2.00", qty="999")
+    with pytest.raises(StorageError) as excinfo:
+        repo.add(rival)
+    assert repo.get("INFY.NS") == original
+    assert "INFY" not in str(excinfo.value)
+    assert "Smash" not in str(excinfo.value)
+    assert str(excinfo.value) == "a holding with this symbol already exists"
+
+
+def test_update_changes_fields_keeps_created_at(tmp_path):
+    db_path = _open_db(tmp_path)
+    repo = PortfolioRepo(db_path)
+    repo.add(_infy())
+    created_at, _ = _raw_row(db_path)
+    time.sleep(0.01)  # ensure updated_at differs observably
+    changed = _infy(name="Infosys Ltd", invested="12000.00", current="16500.25", qty="8")
+    repo.update(changed)
+    loaded = repo.get("INFY.NS")
+    assert loaded.name == "Infosys Ltd"
+    assert loaded.invested_amount == Decimal("12000.00")
+    assert loaded.current_value == Decimal("16500.25")
+    assert loaded.quantity == Decimal("8")
+    new_created_at, new_updated_at = _raw_row(db_path)
+    assert new_created_at == created_at
+    assert new_updated_at != created_at
+
+
+def test_update_missing_id_raises_and_creates_no_row(tmp_path):
+    db_path = _open_db(tmp_path)
+    repo = PortfolioRepo(db_path)
+    with pytest.raises(StorageError) as excinfo:
+        repo.update(_infy())
+    assert str(excinfo.value) == "holding not found"
+    assert repo.list() == []
+
+
+def test_update_wrong_asset_type_raises_and_leaves_row_unchanged(tmp_path):
+    db_path = _open_db(tmp_path)
+    repo = PortfolioRepo(db_path)
+    original = _infy()
+    repo.add(original)
+    mismatched = AssetPosition(
+        id="INFY.NS",
+        asset_type=AssetType.CRYPTO,
+        name="Hijacked",
+        invested_amount=Decimal("1.00"),
+        current_value=None,
+        quantity=Decimal("1"),
+    )
+    with pytest.raises(StorageError):
+        repo.update(mismatched)
+    assert repo.get("INFY.NS") == original
+
+
+def test_save_still_overwrites_for_demo_loader(tmp_path):
+    """save() keeps its silent-overwrite behaviour (demo seeding relies on it)."""
+    db_path = _open_db(tmp_path)
+    repo = PortfolioRepo(db_path)
+    repo.add(_infy())
+    repo.save(_infy(name="Overwritten By save", invested="77.00"))
+    loaded = repo.get("INFY.NS")
+    assert loaded.name == "Overwritten By save"
+    assert loaded.invested_amount == Decimal("77.00")
+
+
+def test_add_same_id_from_two_threads_one_wins(tmp_path):
+    db_path = _open_db(tmp_path)
+    repo = PortfolioRepo(db_path)
+    barrier = threading.Barrier(2)
+    outcomes = []
+
+    def worker(position):
+        barrier.wait()
+        try:
+            repo.add(position)
+            outcomes.append("ok")
+        except StorageError:
+            outcomes.append("error")
+
+    threads = [
+        threading.Thread(target=worker, args=(_infy(name="First"),)),
+        threading.Thread(target=worker, args=(_infy(name="Second"),)),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(outcomes) == ["error", "ok"]
+    rows = repo.list()
+    assert len(rows) == 1
+    assert rows[0].name in ("First", "Second")
+
+
+def test_to_paise_with_three_decimals_raises(tmp_path):
+    """Documents money.to_paise behaviour: sub-paise amounts are rejected,
+    never silently rounded or truncated. money.py stays untouched."""
+    with pytest.raises(ValueError):
+        to_paise(Decimal("100.005"))
+    # Sanity: two decimals are exact.
+    assert to_paise(Decimal("100.00")) == 10000
