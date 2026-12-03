@@ -9,7 +9,7 @@ contains the typed symbol or other position data.
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
-from src.errors import FinanceTrackerError
+from src.errors import FinanceTrackerError, ProviderError
 from src.models import AssetPosition, AssetType
 
 _SYMBOL_MAX_LEN = 20
@@ -111,5 +111,28 @@ def add_holding(raw: HoldingInput, repo) -> AssetPosition:
     unchanged; it is the repository's own symbol-safe message.
     """
     position = parse_holding(raw)
+    repo.add(position)
+    return position
+
+
+def verify_and_add_holding(raw: HoldingInput, repo, provider) -> AssetPosition:
+    """Validate input, confirm a live INR price exists, then persist.
+
+    Step order is the contract: invalid input never reaches the provider,
+    a duplicate never triggers a fetch, and a provider outage (the only
+    caught exception) becomes ``price_check_failed`` with nothing saved.
+    Any other provider exception propagates as the bug it is. The quote
+    itself is never stored or logged.
+    """
+    position = parse_holding(raw)
+    if repo.get(position.id) is not None:
+        raise HoldingValidationError("duplicate")
+    try:
+        quotes = provider.get_quotes([position.id])
+    except ProviderError:
+        raise HoldingValidationError("price_check_failed")
+    quote = quotes.get(position.id)
+    if quote is None or quote.price <= 0:
+        raise HoldingValidationError("no_inr_price")
     repo.add(position)
     return position

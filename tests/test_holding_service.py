@@ -1,17 +1,19 @@
 """Tests for holding_service: parse_holding validation and add_holding (6b)."""
 
+import logging
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-from src.errors import StorageError
-from src.models import AssetPosition, AssetType
+from src.errors import ProviderError, StorageError
+from src.models import AssetPosition, AssetType, Quote
 from src.services.holding_service import (
     HoldingInput,
     HoldingValidationError,
     add_holding,
     parse_holding,
+    verify_and_add_holding,
 )
 from src.storage import db
 from src.storage.repositories import PortfolioRepo
@@ -200,5 +202,134 @@ def test_holding_error_text_covers_all_codes_and_fallback():
 
 def test_holding_service_imports_stay_clean():
     source = SERVICE_FILE.read_text(encoding="utf-8")
-    for forbidden in ("import flet", "yfinance", "sqlite3", "src.ui"):
+    for forbidden in ("flet", "yfinance", "sqlite3", "src.ui"):
         assert forbidden not in source
+
+
+# ---- 6c: verify_and_add_holding
+
+
+class FakeProvider:
+    """Counts calls; returns a canned quote map or raises a canned error."""
+
+    def __init__(self, quotes=None, error=None):
+        self.quotes = quotes if quotes is not None else {}
+        self.error = error
+        self.calls = []
+
+    def get_quotes(self, symbols):
+        self.calls.append(list(symbols))
+        if self.error is not None:
+            raise self.error
+        return dict(self.quotes)
+
+
+def _quote(symbol, price):
+    return Quote(symbol=symbol, price=Decimal(price))
+
+
+def test_verify_success_saves_row_and_calls_provider_once(tmp_path):
+    repo = _open_repo(tmp_path)
+    provider = FakeProvider(quotes={"QCPL.NS": _quote("QCPL.NS", "1234.50")})
+    position = verify_and_add_holding(_raw(symbol="QCPL.NS"), repo, provider)
+    assert provider.calls == [["QCPL.NS"]]
+    assert repo.get("QCPL.NS") == position
+
+
+def test_verify_empty_result_no_inr_price_and_no_row(tmp_path):
+    repo = _open_repo(tmp_path)
+    provider = FakeProvider(quotes={})
+    with pytest.raises(HoldingValidationError) as excinfo:
+        verify_and_add_holding(_raw(symbol="FAKE.NS"), repo, provider)
+    assert excinfo.value.message == "no_inr_price"
+    assert repo.get("FAKE.NS") is None
+
+
+@pytest.mark.parametrize("price", ["0", "0.00", "-5"])
+def test_verify_non_positive_price_no_inr_price_and_no_row(tmp_path, price):
+    repo = _open_repo(tmp_path)
+    provider = FakeProvider(quotes={"ZERO.NS": _quote("ZERO.NS", price)})
+    with pytest.raises(HoldingValidationError) as excinfo:
+        verify_and_add_holding(_raw(symbol="ZERO.NS"), repo, provider)
+    assert excinfo.value.message == "no_inr_price"
+    assert repo.get("ZERO.NS") is None
+
+
+def test_verify_provider_error_becomes_price_check_failed(tmp_path):
+    repo = _open_repo(tmp_path)
+    provider = FakeProvider(error=ProviderError("failed to fetch quote"))
+    with pytest.raises(HoldingValidationError) as excinfo:
+        verify_and_add_holding(_raw(symbol="DOWN.NS"), repo, provider)
+    assert excinfo.value.message == "price_check_failed"
+    assert repo.get("DOWN.NS") is None
+
+
+def test_verify_other_provider_exception_propagates_and_saves_nothing(tmp_path):
+    repo = _open_repo(tmp_path)
+    provider = FakeProvider(error=RuntimeError("bug, not an outage"))
+    with pytest.raises(RuntimeError):
+        verify_and_add_holding(_raw(symbol="BUG.NS"), repo, provider)
+    assert repo.get("BUG.NS") is None
+
+
+@pytest.mark.parametrize(
+    "overrides,code",
+    [
+        ({"symbol": "BADUSD"}, "symbol_invalid"),
+        ({"quantity": "0"}, "quantity_invalid"),
+        ({"invested": "-1"}, "invested_invalid"),
+    ],
+)
+def test_verify_invalid_input_never_reaches_provider(tmp_path, overrides, code):
+    repo = _open_repo(tmp_path)
+    provider = FakeProvider()
+    with pytest.raises(HoldingValidationError) as excinfo:
+        verify_and_add_holding(_raw(**overrides), repo, provider)
+    assert excinfo.value.message == code
+    assert provider.calls == []
+
+
+def test_verify_duplicate_reports_duplicate_without_provider_call(tmp_path):
+    repo = _open_repo(tmp_path)
+    original = add_holding(_raw(symbol="OLD.NS", invested="2000.00"), repo)
+    provider = FakeProvider(quotes={"OLD.NS": _quote("OLD.NS", "9999")})
+    with pytest.raises(HoldingValidationError) as excinfo:
+        verify_and_add_holding(_raw(symbol="OLD.NS", invested="1.00", name="Hijack"), repo, provider)
+    assert excinfo.value.message == "duplicate"
+    assert provider.calls == []
+    assert repo.get("OLD.NS") == original
+
+
+def test_verify_never_leaks_symbol_into_errors_or_logs(tmp_path, caplog):
+    repo = _open_repo(tmp_path)
+    canary = "QQZX7"
+    symbol = f"{canary}.NS"
+    caplog.set_level(logging.DEBUG)
+    scenarios = [
+        FakeProvider(error=ProviderError(f"timeout fetching {symbol}")),
+        FakeProvider(error=RuntimeError(f"crash on {symbol}")),
+        FakeProvider(quotes={}),
+        FakeProvider(quotes={symbol: _quote(symbol, "0")}),
+    ]
+    for provider in scenarios:
+        try:
+            verify_and_add_holding(_raw(symbol=symbol), repo, provider)
+        except HoldingValidationError as exc:
+            assert canary not in str(exc)
+            assert canary not in exc.message
+        except RuntimeError:
+            pass  # our own fake provider's bug-message; the service adds no error text
+    assert canary not in "".join(r.getMessage() for r in caplog.records)
+    assert repo.get(symbol) is None
+
+
+def test_holding_error_text_covers_new_codes():
+    assert (
+        holding_error_text("price_check_failed")
+        == "Could not reach the price service. Check your internet connection and try again"
+    )
+    assert (
+        holding_error_text("no_inr_price")
+        == "No INR price found for this symbol. Check the spelling; symbols priced in "
+        "other currencies are not supported"
+    )

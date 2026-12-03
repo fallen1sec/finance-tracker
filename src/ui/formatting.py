@@ -40,6 +40,13 @@ HOLDING_ERROR_TEXTS = {
     "invested_invalid": "Amount must be greater than zero with at most 2 decimals",
     "name_too_long": "Name is too long (60 characters max)",
     "duplicate": "You already hold this symbol. Edit it instead",
+    "price_check_failed": (
+        "Could not reach the price service. Check your internet connection and try again"
+    ),
+    "no_inr_price": (
+        "No INR price found for this symbol. Check the spelling; symbols priced in "
+        "other currencies are not supported"
+    ),
 }
 
 
