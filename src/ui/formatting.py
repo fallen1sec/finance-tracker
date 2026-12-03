@@ -31,3 +31,18 @@ def pnl_percentage_label(percentage: Decimal | None) -> str | None:
 def mock_prices_label() -> str:
     """Wording shown when the mock price provider is active."""
     return "MOCK PRICES (not real)"
+
+
+#: Maps stable HoldingValidationError codes (and "duplicate") to wording.
+HOLDING_ERROR_TEXTS = {
+    "symbol_invalid": "Symbol must end in .NS, .BO or -INR",
+    "quantity_invalid": "Quantity must be a positive number with at most 8 decimals",
+    "invested_invalid": "Amount must be greater than zero with at most 2 decimals",
+    "name_too_long": "Name is too long (60 characters max)",
+    "duplicate": "You already hold this symbol. Edit it instead",
+}
+
+
+def holding_error_text(code: str) -> str:
+    """Display wording for a holding-form error code from the service layer."""
+    return HOLDING_ERROR_TEXTS.get(code, "That entry could not be saved. Please check the values.")
