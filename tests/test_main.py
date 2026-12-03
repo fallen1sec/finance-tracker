@@ -69,6 +69,23 @@ def test_build_page_mock_mode_never_touches_snapshot_repo():
     asyncio.run(build_page(_RecordingPage(), ctx, demo_mode=False, mock_mode=True))
 
 
+def test_load_dashboard_can_run_twice_without_duplicating(tmp_path):
+    """6d: load_dashboard clears the page, so a re-run replaces, never appends."""
+    from main import load_dashboard
+
+    ctx = build_context(
+        db_path=tmp_path / "finance_tracker.db",
+        config_path=tmp_path / "config.toml",
+        provider_name="mock",
+    )
+    page = _RecordingPage()
+    asyncio.run(load_dashboard(page, ctx, demo_mode=True, mock_mode=True))
+    first_count = len(page.controls)
+    asyncio.run(load_dashboard(page, ctx, demo_mode=True, mock_mode=True))
+    assert len(page.controls) == first_count
+    assert first_count == 1
+
+
 def test_build_page_real_mode_records_snapshot(tmp_path, caplog):
     """Non-demo, non-mock runs call record_daily_snapshot (empty views skip)."""
     ctx = build_context(

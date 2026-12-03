@@ -16,6 +16,7 @@ from src.services.summary import summarize
 from src.services.position_view import PositionView
 from src.ui.chart_adapter import axis_position_to_float, to_chart_float
 from src.ui.formatting import (
+    add_holding_button_label,
     excluded_holdings_note,
     mock_prices_label,
     pnl_percentage_label,
@@ -302,13 +303,20 @@ def build_positions_list(views: list) -> ft.Control:
     )
 
 
-def build_dashboard(views: list | None = None, demo_mode: bool = False, mock_mode: bool = False) -> ft.Control:
+def build_dashboard(
+    views: list | None = None,
+    demo_mode: bool = False,
+    mock_mode: bool = False,
+    on_add_holding=None,
+) -> ft.Control:
     """Build the dashboard from PositionView objects.
 
     Args:
         views: List of PositionView objects with price and freshness info.
         demo_mode: When True, shows a visible "DEMO MODE" label in the header.
         mock_mode: When True, shows a visible "MOCK PRICES (not real)" label.
+        on_add_holding: When given, an "Add holding" button appears in the
+            header row; when None, nothing extra is shown.
     """
     views = views if views is not None else []
 
@@ -405,6 +413,16 @@ def build_dashboard(views: list | None = None, demo_mode: bool = False, mock_mod
                                     )
                                 ]
                                 if mock_mode
+                                else []
+                            ),
+                            *(
+                                [
+                                    ft.Button(
+                                        add_holding_button_label(),
+                                        on_click=lambda _e: on_add_holding(),
+                                    )
+                                ]
+                                if on_add_holding is not None
                                 else []
                             ),
                             ft.Icon(

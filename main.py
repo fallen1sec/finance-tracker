@@ -12,12 +12,18 @@ from pathlib import Path
 import flet as ft
 
 from src.app_context import AppContext, build_context
-from src.errors import FinanceTrackerError
+from src.errors import FinanceTrackerError, StorageError
 from src.models import AssetPosition, AssetType
+from src.services.holding_service import (
+    HoldingInput,
+    HoldingValidationError,
+    verify_and_add_holding,
+)
 from src.services.portfolio_service import PortfolioService
 from src.services.snapshot_service import record_daily_snapshot
 from src.storage import db
 from src.storage.repositories import PortfolioRepo
+from src.ui.add_holding_dialog import build_add_holding_dialog
 from src.ui.dashboard import build_dashboard
 
 logger = logging.getLogger(__name__)
@@ -111,7 +117,7 @@ def _setup_logging() -> None:
 
 
 async def build_page(page: ft.Page, ctx: AppContext, demo_mode: bool = False, mock_mode: bool = False) -> None:
-    """Load market data and render the dashboard onto ``page``."""
+    """Show the config banner if needed, then load the dashboard."""
     if ctx.config_error:
         page.banner = ft.Banner(
             bgcolor=ft.Colors.AMBER_100,
@@ -126,6 +132,17 @@ async def build_page(page: ft.Page, ctx: AppContext, demo_mode: bool = False, mo
             ],
         )
         page.open(page.banner)
+
+    await load_dashboard(page, ctx, demo_mode, mock_mode)
+
+
+async def load_dashboard(page: ft.Page, ctx: AppContext, demo_mode: bool = False, mock_mode: bool = False) -> None:
+    """(Re)load market data and render the dashboard onto ``page``.
+
+    Split out of ``build_page`` so the dialog's on_saved can re-run it;
+    it clears the page before showing the loading indicator.
+    """
+    page.controls.clear()
 
     positions = ctx.portfolio_repo.list()
     if positions:
@@ -160,7 +177,54 @@ async def build_page(page: ft.Page, ctx: AppContext, demo_mode: bool = False, mo
 
     # Replace loading indicator with dashboard
     page.controls.clear()
-    page.add(build_dashboard(views, demo_mode=demo_mode, mock_mode=mock_mode))
+    page.add(
+        build_dashboard(
+            views,
+            demo_mode=demo_mode,
+            mock_mode=mock_mode,
+            on_add_holding=None if mock_mode else make_on_add_holding(page, ctx, demo_mode, mock_mode),
+        )
+    )
+
+
+def make_add_holding_submit(ctx: AppContext):
+    """Build the async submit callback for the add-holding dialog.
+
+    Returns None when the holding was saved, otherwise a stable error
+    code. Only the expected failure classes are translated; anything
+    else is logged by type name alone (no message, no traceback, no
+    symbol) and reported as "unexpected_error".
+    """
+
+    async def submit(symbol: str, quantity: str, invested: str, name: str) -> str | None:
+        raw = HoldingInput(symbol=symbol, quantity=quantity, invested=invested, name=name)
+        try:
+            await asyncio.to_thread(
+                verify_and_add_holding, raw, ctx.portfolio_repo, ctx.provider
+            )
+        except HoldingValidationError as exc:
+            return exc.message
+        except StorageError:
+            return "save_failed"
+        except Exception as exc:
+            logger.error("add holding failed: %s", type(exc).__name__)
+            return "unexpected_error"
+        return None
+
+    return submit
+
+
+def make_on_add_holding(page: ft.Page, ctx: AppContext, demo_mode: bool, mock_mode: bool):
+    """Callback that opens the add-holding dialog and reloads on save."""
+    submit = make_add_holding_submit(ctx)
+
+    def open_dialog() -> None:
+        async def on_saved() -> None:
+            await load_dashboard(page, ctx, demo_mode, mock_mode)
+
+        page.show_dialog(build_add_holding_dialog(submit, on_saved))
+
+    return open_dialog
 
 
 def _page(page: ft.Page, ctx: AppContext, demo_mode: bool = False, mock_mode: bool = False) -> None:

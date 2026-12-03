@@ -47,9 +47,53 @@ HOLDING_ERROR_TEXTS = {
         "No INR price found for this symbol. Check the spelling; symbols priced in "
         "other currencies are not supported"
     ),
+    "save_failed": "Could not save. Nothing was added",
+    "unexpected_error": "Something went wrong. Nothing was saved",
 }
 
 
 def holding_error_text(code: str) -> str:
     """Display wording for a holding-form error code from the service layer."""
     return HOLDING_ERROR_TEXTS.get(code, "That entry could not be saved. Please check the values.")
+
+
+# ---- add-holding dialog wording
+
+
+def add_holding_button_label() -> str:
+    """Header button that opens the add-holding dialog."""
+    return "Add holding"
+
+
+def add_holding_dialog_title() -> str:
+    """Title of the add-holding dialog."""
+    return "Add holding"
+
+
+def symbol_field_label() -> str:
+    return "Symbol (e.g. RELIANCE.NS)"
+
+
+def quantity_field_label() -> str:
+    return "Quantity"
+
+
+def invested_field_label() -> str:
+    return "Amount invested (₹)"
+
+
+def name_field_label() -> str:
+    return "Name (optional)"
+
+
+def save_button_label() -> str:
+    return "Save"
+
+
+def cancel_button_label() -> str:
+    return "Cancel"
+
+
+def checking_price_label() -> str:
+    """Shown while the price check for a new holding is running."""
+    return "Checking price..."
