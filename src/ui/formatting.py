@@ -49,6 +49,8 @@ HOLDING_ERROR_TEXTS = {
     ),
     "save_failed": "Could not save. Nothing was added",
     "unexpected_error": "Something went wrong. Nothing was saved",
+    "not_found": "This holding no longer exists",
+    "not_editable": "This type of holding cannot be edited yet",
 }
 
 

@@ -9,7 +9,7 @@ contains the typed symbol or other position data.
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
-from src.errors import FinanceTrackerError, ProviderError
+from src.errors import FinanceTrackerError, ProviderError, StorageError
 from src.models import AssetPosition, AssetType
 
 _SYMBOL_MAX_LEN = 20
@@ -136,3 +136,53 @@ def verify_and_add_holding(raw: HoldingInput, repo, provider) -> AssetPosition:
         raise HoldingValidationError("no_inr_price")
     repo.add(position)
     return position
+
+
+@dataclass(frozen=True)
+class HoldingEdit:
+    """Raw form text for editing an existing holding."""
+
+    quantity: str
+    invested: str
+    name: str
+
+
+def update_holding(position_id: str, edit: HoldingEdit, repo) -> AssetPosition:
+    """Update an existing stock/crypto holding with new values.
+
+    The id and asset_type are immutable; only quantity, invested amount,
+    and name may change. Validation reuses the same rules as add_holding.
+    """
+    existing = repo.get(position_id)
+    if existing is None:
+        raise HoldingValidationError("not_found")
+    if existing.asset_type not in (AssetType.STOCK, AssetType.CRYPTO):
+        raise HoldingValidationError("not_editable")
+
+    # Reuse the same validation helpers as parse_holding
+    quantity = _parse_decimal(edit.quantity, "quantity_invalid", _QUANTITY_MAX_DECIMALS)
+    invested = _parse_decimal(edit.invested, "invested_invalid", _INVESTED_MAX_DECIMALS)
+    if invested > _INVESTED_LIMIT:
+        raise HoldingValidationError("invested_invalid")
+    name = edit.name.strip()
+    if not name:
+        name = existing.id
+    if len(name) > _NAME_MAX_LEN:
+        raise HoldingValidationError("name_too_long")
+
+    updated = AssetPosition(
+        id=existing.id,
+        asset_type=existing.asset_type,
+        name=name,
+        invested_amount=invested,
+        quantity=quantity,
+        current_value=existing.current_value,
+    )
+    repo.update(updated)
+    return updated
+
+
+def delete_holding(position_id: str, repo) -> None:
+    """Delete a holding by id. Raises if not found."""
+    if not repo.delete(position_id):
+        raise HoldingValidationError("not_found")
