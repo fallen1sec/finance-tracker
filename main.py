@@ -15,9 +15,12 @@ from src.app_context import AppContext, build_context
 from src.errors import FinanceTrackerError, StorageError
 from src.models import AssetPosition, AssetType
 from src.services.holding_service import (
+    HoldingEdit,
     HoldingInput,
     HoldingValidationError,
+    update_holding,
     verify_and_add_holding,
+    delete_holding,
 )
 from src.services.portfolio_service import PortfolioService
 from src.services.snapshot_service import record_daily_snapshot
@@ -25,6 +28,8 @@ from src.storage import db
 from src.storage.repositories import PortfolioRepo
 from src.ui.add_holding_dialog import build_add_holding_dialog
 from src.ui.dashboard import build_dashboard
+from src.ui.edit_holding_dialog import build_edit_holding_dialog
+from src.ui.delete_holding_dialog import build_delete_holding_dialog
 from src.ui.formatting import config_error_text
 
 logger = logging.getLogger(__name__)
@@ -169,6 +174,8 @@ async def load_dashboard(page: ft.Page, ctx: AppContext, demo_mode: bool = False
             demo_mode=demo_mode,
             mock_mode=mock_mode,
             on_add_holding=None if mock_mode else make_on_add_holding(page, ctx, demo_mode, mock_mode),
+            on_edit_holding=None if mock_mode else make_on_edit_holding(page, ctx, demo_mode, mock_mode),
+            on_delete_holding=None if mock_mode else make_on_delete_holding(page, ctx, demo_mode, mock_mode),
         )
     )
 
@@ -177,29 +184,62 @@ async def load_dashboard(page: ft.Page, ctx: AppContext, demo_mode: bool = False
         page.add(ft.Text(config_error_text(ctx.config_error), color=ft.Colors.AMBER, size=14))
 
 
+async def _run_holding_action(fn, *args, action: str = "holding action") -> str | None:
+    """Run a holding action via asyncio.to_thread and map exceptions to error codes.
+
+    Returns None on success, otherwise a stable error code. The three
+    exception mappings are the only ones allowed in this module.
+    """
+    try:
+        await asyncio.to_thread(fn, *args)
+    except HoldingValidationError as exc:
+        return exc.message
+    except StorageError:
+        return "save_failed"
+    except Exception as exc:
+        logger.error("%s failed: %s", action, type(exc).__name__)
+        return "unexpected_error"
+    return None
+
+
 def make_add_holding_submit(ctx: AppContext):
     """Build the async submit callback for the add-holding dialog.
 
     Returns None when the holding was saved, otherwise a stable error
-    code. Only the expected failure classes are translated; anything
-    else is logged by type name alone (no message, no traceback, no
-    symbol) and reported as "unexpected_error".
+    code.
     """
 
     async def submit(symbol: str, quantity: str, invested: str, name: str) -> str | None:
         raw = HoldingInput(symbol=symbol, quantity=quantity, invested=invested, name=name)
-        try:
-            await asyncio.to_thread(
-                verify_and_add_holding, raw, ctx.portfolio_repo, ctx.provider
-            )
-        except HoldingValidationError as exc:
-            return exc.message
-        except StorageError:
-            return "save_failed"
-        except Exception as exc:
-            logger.error("add holding failed: %s", type(exc).__name__)
-            return "unexpected_error"
-        return None
+        return await _run_holding_action(
+            verify_and_add_holding, raw, ctx.portfolio_repo, ctx.provider,
+            action="add holding",
+        )
+
+    return submit
+
+
+def make_edit_holding_submit(ctx: AppContext):
+    """Build the async submit callback for the edit-holding dialog."""
+
+    async def submit(position_id: str, quantity: str, invested: str, name: str) -> str | None:
+        edit = HoldingEdit(quantity=quantity, invested=invested, name=name)
+        return await _run_holding_action(
+            update_holding, position_id, edit, ctx.portfolio_repo,
+            action="edit holding",
+        )
+
+    return submit
+
+
+def make_delete_holding_submit(ctx: AppContext):
+    """Build the async submit callback for the delete-holding dialog."""
+
+    async def submit(position_id: str) -> str | None:
+        return await _run_holding_action(
+            delete_holding, position_id, ctx.portfolio_repo,
+            action="delete holding",
+        )
 
     return submit
 
@@ -213,6 +253,48 @@ def make_on_add_holding(page: ft.Page, ctx: AppContext, demo_mode: bool, mock_mo
             await load_dashboard(page, ctx, demo_mode, mock_mode)
 
         page.show_dialog(build_add_holding_dialog(submit, on_saved))
+
+    return open_dialog
+
+
+def make_on_edit_holding(page: ft.Page, ctx: AppContext, demo_mode: bool, mock_mode: bool):
+    """Callback that opens the edit-holding dialog for a position and reloads on save."""
+    submit = make_edit_holding_submit(ctx)
+
+    def open_dialog(position) -> None:
+        async def on_saved() -> None:
+            await load_dashboard(page, ctx, demo_mode, mock_mode)
+
+        page.show_dialog(
+            build_edit_holding_dialog(
+                symbol_text=position.id,
+                quantity=format(position.quantity, "f") if position.quantity is not None else "",
+                invested=format(position.invested_amount, "f"),
+                name=position.name,
+                submit=submit,
+                on_saved=on_saved,
+            )
+        )
+
+    return open_dialog
+
+
+def make_on_delete_holding(page: ft.Page, ctx: AppContext, demo_mode: bool, mock_mode: bool):
+    """Callback that opens the delete-holding dialog for a position and reloads on save."""
+    submit = make_delete_holding_submit(ctx)
+
+    def open_dialog(position) -> None:
+        async def on_done() -> None:
+            await load_dashboard(page, ctx, demo_mode, mock_mode)
+
+        page.show_dialog(
+            build_delete_holding_dialog(
+                position_id=position.id,
+                display_name=position.name,
+                submit=submit,
+                on_done=on_done,
+            )
+        )
 
     return open_dialog
 

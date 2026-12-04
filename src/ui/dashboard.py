@@ -17,6 +17,8 @@ from src.services.position_view import PositionView
 from src.ui.chart_adapter import axis_position_to_float, to_chart_float
 from src.ui.formatting import (
     add_holding_button_label,
+    delete_button_tooltip,
+    edit_button_tooltip,
     excluded_holdings_note,
     mock_prices_label,
     pnl_percentage_label,
@@ -175,7 +177,11 @@ def _format_as_of(fetched_at) -> str:
     return f"as of {local_time.strftime('%H:%M')}"
 
 
-def _position_row(view) -> ft.Control:
+def _position_row(
+    view,
+    on_edit_holding=None,
+    on_delete_holding=None,
+) -> ft.Control:
     """Build a row for a single position view."""
     pos = view.position
     pnl = view.value - pos.invested_amount if view.value is not None else pos.total_return
@@ -208,6 +214,42 @@ def _position_row(view) -> ft.Control:
             ft.Text("Price unavailable", size=11, color=ft.Colors.RED)
         )
 
+    # Edit/Delete buttons only for STOCK and CRYPTO when callbacks are given
+    action_buttons = []
+    if pos.asset_type in (AssetType.STOCK, AssetType.CRYPTO):
+        if on_edit_holding is not None:
+            action_buttons.append(
+                ft.IconButton(
+                    icon=ft.Icons.EDIT,
+                    tooltip=edit_button_tooltip(),
+                    on_click=lambda _e, p=pos: on_edit_holding(p),
+                )
+            )
+        if on_delete_holding is not None:
+            action_buttons.append(
+                ft.IconButton(
+                    icon=ft.Icons.DELETE,
+                    tooltip=delete_button_tooltip(),
+                    on_click=lambda _e, p=pos: on_delete_holding(p),
+                )
+            )
+
+    header_controls = [
+        ft.Text(
+            pos.name,
+            size=14,
+            weight=ft.FontWeight.BOLD,
+            color=ft.Colors.ON_SURFACE,
+        ),
+        ft.Text(
+            pos.asset_type.value.replace("_", " ").title(),
+            size=12,
+            color=ft.Colors.with_opacity(0.7, ft.Colors.ON_SURFACE),
+        ),
+    ]
+    # Add action buttons to the right side of header
+    header_controls.extend(action_buttons)
+
     return ft.Container(
         padding=12,
         bgcolor=ft.Colors.with_opacity(0.05, ft.Colors.BLUE_GREY),
@@ -219,19 +261,7 @@ def _position_row(view) -> ft.Control:
                 ft.Row(
                     alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                     spacing=8,
-                    controls=[
-                        ft.Text(
-                            pos.name,
-                            size=14,
-                            weight=ft.FontWeight.BOLD,
-                            color=ft.Colors.ON_SURFACE,
-                        ),
-                        ft.Text(
-                            pos.asset_type.value.replace("_", " ").title(),
-                            size=12,
-                            color=ft.Colors.with_opacity(0.7, ft.Colors.ON_SURFACE),
-                        ),
-                    ],
+                    controls=header_controls,
                 ),
                 ft.Row(
                     alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -290,7 +320,11 @@ def _position_row(view) -> ft.Control:
     )
 
 
-def build_positions_list(views: list) -> ft.Control:
+def build_positions_list(
+    views: list,
+    on_edit_holding=None,
+    on_delete_holding=None,
+) -> ft.Control:
     if not views:
         return ft.Text(
             "No holdings yet",
@@ -299,7 +333,10 @@ def build_positions_list(views: list) -> ft.Control:
         )
     return ft.Column(
         spacing=8,
-        controls=[_position_row(v) for v in views],
+        controls=[
+            _position_row(v, on_edit_holding=on_edit_holding, on_delete_holding=on_delete_holding)
+            for v in views
+        ],
     )
 
 
@@ -308,6 +345,8 @@ def build_dashboard(
     demo_mode: bool = False,
     mock_mode: bool = False,
     on_add_holding=None,
+    on_edit_holding=None,
+    on_delete_holding=None,
 ) -> ft.Control:
     """Build the dashboard from PositionView objects.
 
@@ -317,6 +356,8 @@ def build_dashboard(
         mock_mode: When True, shows a visible "MOCK PRICES (not real)" label.
         on_add_holding: When given, an "Add holding" button appears in the
             header row; when None, nothing extra is shown.
+        on_edit_holding: When given, an edit button appears on stock/crypto rows.
+        on_delete_holding: When given, a delete button appears on stock/crypto rows.
     """
     views = views if views is not None else []
 
@@ -451,7 +492,11 @@ def build_dashboard(
                                     weight=ft.FontWeight.BOLD,
                                     color=ft.Colors.ON_SURFACE,
                                 ),
-                                build_positions_list(views),
+                                build_positions_list(
+                                    views,
+                                    on_edit_holding=on_edit_holding,
+                                    on_delete_holding=on_delete_holding,
+                                ),
                             ],
                         ),
                     ),

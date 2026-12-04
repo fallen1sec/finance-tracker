@@ -104,3 +104,47 @@ def checking_price_label() -> str:
 def config_error_text(message: str) -> str:
     """Warning text shown when the config file has a problem."""
     return f"{message} Using default settings. Your config file was left unchanged."
+
+
+# ---- edit-holding dialog wording
+
+
+def edit_holding_dialog_title() -> str:
+    """Title of the edit-holding dialog."""
+    return "Edit holding"
+
+
+def edit_button_label() -> str:
+    """Tooltip/label for the edit button in the position row."""
+    return "Edit"
+
+
+def edit_button_tooltip() -> str:
+    return "Edit this holding"
+
+
+# ---- delete-holding dialog wording
+
+
+def delete_holding_dialog_title() -> str:
+    """Title of the delete-holding dialog."""
+    return "Delete holding"
+
+
+def delete_confirmation_text() -> str:
+    """Confirmation sentence shown in the delete dialog."""
+    return "This removes the holding from your portfolio. Past daily snapshots are not changed."
+
+
+def delete_button_label() -> str:
+    """Label for the delete button in the dialog."""
+    return "Delete"
+
+
+def delete_button_tooltip() -> str:
+    return "Delete this holding"
+
+
+def deleting_label() -> str:
+    """State label shown while delete is running."""
+    return "Deleting..."
