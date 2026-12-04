@@ -234,6 +234,16 @@ def _position_row(
                 )
             )
 
+    # Asset type text + buttons grouped in an inner Row on the right
+    right_controls = [
+        ft.Text(
+            pos.asset_type.value.replace("_", " ").title(),
+            size=12,
+            color=ft.Colors.with_opacity(0.7, ft.Colors.ON_SURFACE),
+        ),
+    ]
+    right_controls.extend(action_buttons)
+
     header_controls = [
         ft.Text(
             pos.name,
@@ -241,14 +251,12 @@ def _position_row(
             weight=ft.FontWeight.BOLD,
             color=ft.Colors.ON_SURFACE,
         ),
-        ft.Text(
-            pos.asset_type.value.replace("_", " ").title(),
-            size=12,
-            color=ft.Colors.with_opacity(0.7, ft.Colors.ON_SURFACE),
+        ft.Row(
+            spacing=4,
+            tight=True,
+            controls=right_controls,
         ),
     ]
-    # Add action buttons to the right side of header
-    header_controls.extend(action_buttons)
 
     return ft.Container(
         padding=12,

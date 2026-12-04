@@ -53,6 +53,7 @@ def build_add_holding_dialog(submit, on_saved) -> ft.AlertDialog:
         content=ft.Column(
             spacing=12,
             width=420,
+            tight=True,
             controls=[
                 symbol_field,
                 quantity_field,
