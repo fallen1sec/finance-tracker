@@ -97,3 +97,8 @@ def cancel_button_label() -> str:
 def checking_price_label() -> str:
     """Shown while the price check for a new holding is running."""
     return "Checking price..."
+
+
+def config_error_text(message: str) -> str:
+    """Warning text shown when the config file has a problem."""
+    return f"{message} Using default settings. Your config file was left unchanged."

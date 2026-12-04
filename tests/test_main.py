@@ -29,13 +29,9 @@ class _RecordingPage(_FakePage):
 
     def __init__(self):
         self.controls = []
-        self.banner = None
 
     def add(self, *controls):
         self.controls.extend(controls)
-
-    def open(self, control):
-        pass
 
 
 class _EmptyPortfolioRepo:
@@ -84,6 +80,58 @@ def test_load_dashboard_can_run_twice_without_duplicating(tmp_path):
     asyncio.run(load_dashboard(page, ctx, demo_mode=True, mock_mode=True))
     assert len(page.controls) == first_count
     assert first_count == 1
+
+
+def _all_text(page) -> str:
+    """Extract all text values from a page's control tree."""
+    out = []
+
+    def collect(control):
+        if hasattr(control, "value") and isinstance(control.value, str):
+            out.append(control.value)
+        for child in getattr(control, "controls", None) or []:
+            collect(child)
+        content = getattr(control, "content", None)
+        if content is not None and not isinstance(content, str):
+            collect(content)
+
+    for c in page.controls:
+        collect(c)
+    return " ".join(out)
+
+
+def test_build_page_config_error_shows_warning(tmp_path):
+    """6d-1: build_page with config_error shows warning and does not raise."""
+    ctx = build_context(
+        db_path=tmp_path / "finance_tracker.db",
+        config_path=tmp_path / "config.toml",
+        provider_name="mock",
+    )
+    ctx.config_error = "invalid TOML syntax at line 5"
+    page = _RecordingPage()
+    asyncio.run(build_page(page, ctx, demo_mode=True, mock_mode=True))
+    # Warning text should be present in page controls
+    text_content = _all_text(page)
+    assert "invalid TOML syntax at line 5" in text_content
+    assert "Using default settings. Your config file was left unchanged." in text_content
+
+
+def test_load_dashboard_config_error_persists_after_reload(tmp_path):
+    """6d-1: config error warning stays visible after a second load_dashboard call."""
+    from main import load_dashboard
+
+    ctx = build_context(
+        db_path=tmp_path / "finance_tracker.db",
+        config_path=tmp_path / "config.toml",
+        provider_name="mock",
+    )
+    ctx.config_error = "bad value for key 'x'"
+    page = _RecordingPage()
+    asyncio.run(load_dashboard(page, ctx, demo_mode=True, mock_mode=True))
+    asyncio.run(load_dashboard(page, ctx, demo_mode=True, mock_mode=True))
+    text_content = _all_text(page)
+    assert "bad value for key 'x'" in text_content
+    assert "Using default settings. Your config file was left unchanged." in text_content
 
 
 def test_build_page_real_mode_records_snapshot(tmp_path, caplog):

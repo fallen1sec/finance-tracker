@@ -25,6 +25,7 @@ from src.storage import db
 from src.storage.repositories import PortfolioRepo
 from src.ui.add_holding_dialog import build_add_holding_dialog
 from src.ui.dashboard import build_dashboard
+from src.ui.formatting import config_error_text
 
 logger = logging.getLogger(__name__)
 
@@ -117,22 +118,7 @@ def _setup_logging() -> None:
 
 
 async def build_page(page: ft.Page, ctx: AppContext, demo_mode: bool = False, mock_mode: bool = False) -> None:
-    """Show the config banner if needed, then load the dashboard."""
-    if ctx.config_error:
-        page.banner = ft.Banner(
-            bgcolor=ft.Colors.AMBER_100,
-            leading=ft.Icon(ft.Icons.WARNING_AMBER_ROUNDED, color=ft.Colors.AMBER),
-            title="Configuration problem",
-            content=ft.Text(
-                f"{ctx.config_error} Using default settings. "
-                "Your config file was left unchanged."
-            ),
-            actions=[
-                ft.Button("Dismiss", on_click=lambda _: page.close(page.banner))
-            ],
-        )
-        page.open(page.banner)
-
+    """Load the dashboard; config error is rendered inside load_dashboard."""
     await load_dashboard(page, ctx, demo_mode, mock_mode)
 
 
@@ -185,6 +171,10 @@ async def load_dashboard(page: ft.Page, ctx: AppContext, demo_mode: bool = False
             on_add_holding=None if mock_mode else make_on_add_holding(page, ctx, demo_mode, mock_mode),
         )
     )
+
+    # Render config error warning at the top if present (after dashboard so it survives)
+    if ctx.config_error:
+        page.add(ft.Text(config_error_text(ctx.config_error), color=ft.Colors.AMBER, size=14))
 
 
 def make_add_holding_submit(ctx: AppContext):
