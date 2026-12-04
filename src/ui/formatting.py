@@ -148,3 +148,35 @@ def delete_button_tooltip() -> str:
 def deleting_label() -> str:
     """State label shown while delete is running."""
     return "Deleting..."
+
+
+# ---- chart wording
+
+
+def allocation_chart_title() -> str:
+    """Title for the allocation donut chart."""
+    return "Allocation by Type"
+
+
+def pnl_chart_title() -> str:
+    """Title for the P&L bar chart."""
+    return "P&L by Holding"
+
+
+def no_priced_holdings_text() -> str:
+    """Text shown when there are no priced holdings to chart."""
+    return "No priced holdings to chart yet"
+
+
+def holdings_without_price_note(count: int) -> str:
+    """Note shown when some holdings are excluded from charts due to missing prices."""
+    if count <= 0:
+        return ""
+    if count == 1:
+        return "1 holding without a price is not shown"
+    return f"{count} holdings without a price are not shown"
+
+
+def asset_type_display_name(asset_type) -> str:
+    """Display name for an asset type."""
+    return asset_type.value.replace("_", " ").title()

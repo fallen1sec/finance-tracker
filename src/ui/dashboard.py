@@ -12,15 +12,21 @@ from decimal import Decimal
 from dataclasses import replace
 
 from src.models import AssetPosition, AssetType
+from src.services.allocation import allocation_by_type, pnl_by_holding
 from src.services.summary import summarize
 from src.services.position_view import PositionView
 from src.ui.chart_adapter import axis_position_to_float, to_chart_float
+from src.ui.charts import build_allocation_chart, build_pnl_chart
 from src.ui.formatting import (
     add_holding_button_label,
+    allocation_chart_title,
     delete_button_tooltip,
     edit_button_tooltip,
     excluded_holdings_note,
+    holdings_without_price_note,
     mock_prices_label,
+    no_priced_holdings_text,
+    pnl_chart_title,
     pnl_percentage_label,
     stale_totals_note,
 )
@@ -485,6 +491,36 @@ def build_dashboard(
                         spacing=12,
                         run_spacing=12,
                         controls=stats,
+                    ),
+                    # Allocation and P&L charts
+                    ft.Container(
+                        padding=16,
+                        bgcolor=ft.Colors.with_opacity(0.05, ft.Colors.BLUE_GREY),
+                        border=ft.Border.all(1, ft.Colors.with_opacity(0.2, ft.Colors.BLUE_GREY)),
+                        border_radius=12,
+                        content=ft.Column(
+                            spacing=16,
+                            controls=[
+                                ft.Row(
+                                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                                    controls=[
+                                        build_allocation_chart(allocation_by_type(views)),
+                                        build_pnl_chart(pnl_by_holding(views)),
+                                    ],
+                                ),
+                                *(
+                                    [
+                                        ft.Text(
+                                            holdings_without_price_note(summary.excluded_count),
+                                            size=12,
+                                            color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE),
+                                        )
+                                    ]
+                                    if summary.excluded_count > 0
+                                    else []
+                                ),
+                            ],
+                        ),
                     ),
                     ft.Container(
                         padding=16,

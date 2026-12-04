@@ -1,0 +1,201 @@
+"""Chart widgets for the Finance Tracker dashboard.
+
+Uses flet-charts to render allocation donut and P&L bar chart.
+All float conversions go through chart_adapter.to_chart_float.
+"""
+
+import flet as ft
+import flet_charts as fch
+
+from decimal import Decimal
+from typing import List, Tuple, Optional
+
+from src.models import AssetType
+from src.ui.chart_adapter import to_chart_float
+from src.ui.formatting import (
+    allocation_chart_title,
+    pnl_chart_title,
+    no_priced_holdings_text,
+    asset_type_display_name,
+)
+
+
+# Colors for asset types (consistent palette)
+_ASSET_COLORS = {
+    AssetType.STOCK: ft.Colors.BLUE_400,
+    AssetType.CRYPTO: ft.Colors.PURPLE_400,
+    AssetType.REAL_ESTATE: ft.Colors.AMBER_400,
+    AssetType.SAVINGS: ft.Colors.GREEN_400,
+}
+
+
+def build_allocation_chart(
+    allocation: List[Tuple[AssetType, Decimal]],
+) -> ft.Control:
+    """Build an allocation donut chart with a text legend.
+
+    ``allocation`` is a list of (AssetType, value) tuples already sorted by value desc.
+    If empty, returns a text saying no priced holdings to chart.
+    """
+    if not allocation:
+        return ft.Text(no_priced_holdings_text(), size=14, color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE))
+
+    total = sum(val for _, val in allocation)
+    if total == 0:
+        return ft.Text(no_priced_holdings_text(), size=14, color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE))
+
+    # Build PieChartSections
+    sections = []
+    for asset_type, value in allocation:
+        percentage = (value / total * Decimal(100)).quantize(Decimal("0.1"))
+        sections.append(
+            fch.PieChartSection(
+                value=to_chart_float(value),
+                color=_ASSET_COLORS.get(asset_type, ft.Colors.GREY_400),
+                title=f"{asset_type_display_name(asset_type)} {percentage}%",
+                title_style=ft.TextStyle(size=12, color=ft.Colors.ON_SURFACE, weight=ft.FontWeight.W_500),
+                radius=60,
+            )
+        )
+
+    chart = fch.PieChart(
+        sections=sections,
+        center_space_radius=50,
+        sections_space=1,
+        start_degree_offset=-90,
+        expand=True,
+    )
+
+    # Build legend
+    legend_items = []
+    for asset_type, value in allocation:
+        percentage = (value / total * Decimal(100)).quantize(Decimal("0.1"))
+        color = _ASSET_COLORS.get(asset_type, ft.Colors.GREY_400)
+        legend_items.append(
+            ft.Row(
+                spacing=8,
+                tight=True,
+                controls=[
+                    ft.Container(width=12, height=12, bgcolor=color, border_radius=6),
+                    ft.Text(f"{asset_type_display_name(asset_type)} {percentage}%", size=12),
+                ],
+            )
+        )
+
+    return ft.Column(
+        spacing=12,
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        controls=[
+            ft.Text(allocation_chart_title(), size=16, weight=ft.FontWeight.BOLD),
+            ft.Container(
+                height=200,
+                content=chart,
+            ),
+            ft.Column(spacing=4, controls=legend_items),
+        ],
+    )
+
+
+def build_pnl_chart(
+    pnl: List[Tuple[str, Decimal]],
+) -> ft.Control:
+    """Build a P&L bar chart.
+
+    ``pnl`` is a list of (name, pnl_value) tuples already sorted by P&L desc.
+    Green for gain, red for loss. Rupee amount as tooltip.
+    If empty, returns a text saying no priced holdings to chart.
+    """
+    if not pnl:
+        return ft.Text(no_priced_holdings_text(), size=14, color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE))
+
+    # Build BarChartGroups
+    groups = []
+    for i, (name, value) in enumerate(pnl):
+        is_gain = value >= 0
+        rod_color = ft.Colors.GREEN_400 if is_gain else ft.Colors.RED_400
+        # Bar height is absolute value; baseline is 0
+        groups.append(
+            fch.BarChartGroup(
+                x=i,
+                rods=[
+                    fch.BarChartRod(
+                        from_y=0,
+                        to_y=to_chart_float(abs(value)),
+                        width=24,
+                        color=rod_color,
+                        border_radius=ft.BorderRadius(top_left=4, top_right=4, bottom_left=4, bottom_right=4),
+                        tooltip=f"₹{value:,.2f}",
+                    )
+                ],
+            )
+        )
+
+    # Determine Y axis range
+    max_abs = max(abs(v) for _, v in pnl)
+    # Add some padding
+    padding = max_abs * Decimal("0.15") if max_abs > 0 else Decimal("1000")
+    max_y = to_chart_float(max_abs + padding)
+    min_y = to_chart_float(-(max_abs + padding))
+
+    # Bottom axis labels (holding names)
+    bottom_axis = fch.ChartAxis(
+        labels=[
+            fch.ChartAxisLabel(
+                value=i,
+                label=ft.Container(
+                    padding=ft.Padding(top=4, left=0, right=0, bottom=0),
+                    content=ft.Text(name, size=10, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, width=80),
+                ),
+            )
+            for i, (name, _) in enumerate(pnl)
+        ],
+        label_size=40,
+    )
+
+    # Left axis (values in rupees)
+    left_axis = fch.ChartAxis(
+        labels=[
+            fch.ChartAxisLabel(
+                value=0,
+                label=ft.Text("₹0", size=10),
+            ),
+            fch.ChartAxisLabel(
+                value=to_chart_float(max_abs),
+                label=ft.Text(f"₹{max_abs:,.0f}", size=10),
+            ),
+            fch.ChartAxisLabel(
+                value=to_chart_float(-max_abs),
+                label=ft.Text(f"₹{-max_abs:,.0f}", size=10),
+            ),
+        ],
+        label_size=50,
+    )
+
+    chart = fch.BarChart(
+        groups=groups,
+        group_spacing=16,
+        baseline_y=0,
+        min_y=min_y,
+        max_y=max_y,
+        bottom_axis=bottom_axis,
+        left_axis=left_axis,
+        horizontal_grid_lines=fch.ChartGridLines(
+            color=ft.Colors.with_opacity(0.1, ft.Colors.ON_SURFACE),
+            width=1,
+            dash_pattern=[4, 4],
+        ),
+        expand=True,
+        interactive=True,
+    )
+
+    return ft.Column(
+        spacing=12,
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        controls=[
+            ft.Text(pnl_chart_title(), size=16, weight=ft.FontWeight.BOLD),
+            ft.Container(
+                height=200,
+                content=chart,
+            ),
+        ],
+    )
