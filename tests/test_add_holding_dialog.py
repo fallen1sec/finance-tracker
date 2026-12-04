@@ -233,6 +233,105 @@ def test_load_dashboard_wiring_mock_hides_button_demo_shows_it(tmp_path):
     assert "Add holding" in _collected_strings(page2.controls[0])
 
 
+# ---- 6e-2: edit/delete callback wiring
+
+
+def _all_text(page) -> str:
+    """Extract all text values from a page's control tree."""
+    out = []
+
+    def collect(control):
+        if hasattr(control, "value") and isinstance(control.value, str):
+            out.append(control.value)
+        if hasattr(control, "tooltip") and isinstance(control.tooltip, str):
+            out.append(control.tooltip)
+        for child in getattr(control, "controls", None) or []:
+            collect(child)
+        content = getattr(control, "content", None)
+        if content is not None and not isinstance(content, str):
+            collect(content)
+
+    # page.controls might contain a single SafeArea that wraps everything
+    for c in getattr(page, "controls", []) or []:
+        collect(c)
+    return " ".join(out)
+
+
+def test_load_dashboard_wiring_mock_hides_edit_delete(tmp_path):
+    from main import load_dashboard
+    from tests.test_main import _RecordingPage
+
+    ctx = _ctx(tmp_path, FakeProvider())
+    # Add a stock position so buttons would appear
+    from src.models import AssetPosition, AssetType
+    from decimal import Decimal
+    ctx.portfolio_repo.save(
+        AssetPosition(
+            id="TEST.NS",
+            asset_type=AssetType.STOCK,
+            name="Test",
+            invested_amount=Decimal("1000.00"),
+            quantity=Decimal("10"),
+        )
+    )
+    page = _RecordingPage()
+    asyncio.run(load_dashboard(page, ctx, demo_mode=False, mock_mode=True))
+    # Mock mode: no edit/delete callbacks passed
+    text = _all_text(page)
+    assert "Edit this holding" not in text
+    assert "Delete this holding" not in text
+
+
+def test_load_dashboard_wiring_demo_shows_edit_delete(tmp_path):
+    from main import load_dashboard
+    from tests.test_main import _RecordingPage
+
+    ctx = _ctx(tmp_path, FakeProvider())
+    # Add a stock position so buttons would appear
+    from src.models import AssetPosition, AssetType
+    from decimal import Decimal
+    ctx.portfolio_repo.save(
+        AssetPosition(
+            id="TEST.NS",
+            asset_type=AssetType.STOCK,
+            name="Test",
+            invested_amount=Decimal("1000.00"),
+            quantity=Decimal("10"),
+        )
+    )
+    page = _RecordingPage()
+    asyncio.run(load_dashboard(page, ctx, demo_mode=True, mock_mode=False))
+    # Demo mode: edit/delete callbacks passed
+    text = _all_text(page)
+    assert "Edit this holding" in text
+    assert "Delete this holding" in text
+
+
+def test_load_dashboard_wiring_normal_shows_edit_delete(tmp_path):
+    from main import load_dashboard
+    from tests.test_main import _RecordingPage
+
+    ctx = _ctx(tmp_path, FakeProvider())
+    # Add a stock position so buttons would appear
+    from src.models import AssetPosition, AssetType
+    from decimal import Decimal
+    ctx.portfolio_repo.save(
+        AssetPosition(
+            id="TEST.NS",
+            asset_type=AssetType.STOCK,
+            name="Test",
+            invested_amount=Decimal("1000.00"),
+            quantity=Decimal("10"),
+        )
+    )
+    page = _RecordingPage()
+    asyncio.run(load_dashboard(page, ctx, demo_mode=False, mock_mode=False))
+    # Normal mode: edit/delete callbacks passed
+    text = _all_text(page)
+    assert "Edit this holding" in text
+    assert "Delete this holding" in text
+
+
 # ---- architecture
 
 
