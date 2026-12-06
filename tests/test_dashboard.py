@@ -126,9 +126,34 @@ def test_build_dashboard_stale_totals_note():
     assert control is not None
 
 
-@pytest.mark.xfail(strict=True, reason="Allocation chart now shows allocation percentages which legitimately contain '%'")
+def _find_stat_card_subtitle(control, card_title: str) -> str | None:
+    """Find the subtitle text of a stat card by its title."""
+    if isinstance(control, ft.Container):
+        content = getattr(control, "content", None)
+        if isinstance(content, ft.Column) and content.controls:
+            # Check if first control is a Text with the matching title
+            first = content.controls[0]
+            if isinstance(first, ft.Text) and first.value == card_title:
+                # Third control should be the subtitle
+                if len(content.controls) >= 3:
+                    third = content.controls[2]
+                    if isinstance(third, ft.Text):
+                        return third.value or ""
+    # Recurse into content and controls
+    content = getattr(control, "content", None)
+    if content is not None:
+        result = _find_stat_card_subtitle(content, card_title)
+        if result is not None:
+            return result
+    for child in getattr(control, "controls", []) or []:
+        result = _find_stat_card_subtitle(child, card_title)
+        if result is not None:
+            return result
+    return None
+
+
 def test_build_dashboard_pnl_percentage_zero_invested():
-    """P&L percentage handles zero invested amount gracefully."""
+    """P&L percentage is hidden in Total P&L card subtitle when total_invested is 0."""
     pos = AssetPosition(
         id="test",
         asset_type=AssetType.STOCK,
@@ -146,8 +171,37 @@ def test_build_dashboard_pnl_percentage_zero_invested():
     )
     control = build_dashboard([view])
     assert control is not None
+    # Find the Total P&L stat card subtitle specifically
+    subtitle = _find_stat_card_subtitle(control, "Total P&L")
+    assert subtitle is not None, "Total P&L stat card not found"
     # P&L% must be hidden when nothing is invested
-    assert "%" not in "".join(_text_values(control))
+    assert "%" not in subtitle
+
+
+def test_build_dashboard_pnl_percentage_shown_when_invested_positive():
+    """P&L percentage appears in Total P&L card subtitle when total_invested > 0."""
+    pos = AssetPosition(
+        id="test",
+        asset_type=AssetType.STOCK,
+        name="Test",
+        invested_amount=Decimal("1000"),
+        current_value=Decimal("1100"),
+        quantity=Decimal("10"),
+    )
+    view = PositionView(
+        position=pos,
+        price=Decimal("110"),
+        value=Decimal("1100"),
+        fetched_at=datetime.now(timezone.utc),
+        status="fresh"
+    )
+    control = build_dashboard([view])
+    assert control is not None
+    # Find the Total P&L stat card subtitle specifically
+    subtitle = _find_stat_card_subtitle(control, "Total P&L")
+    assert subtitle is not None, "Total P&L stat card not found"
+    # P&L% should be shown when invested > 0
+    assert "%" in subtitle
 
 
 def _find_columns(control) -> list:
