@@ -44,7 +44,7 @@ def build_allocation_chart(
     if total == 0:
         return ft.Text(no_priced_holdings_text(), size=14, color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE))
 
-    # Build PieChartSections
+    # Build PieChartSections - no title since legend shows names and percentages
     sections = []
     for asset_type, value in allocation:
         percentage = (value / total * Decimal(100)).quantize(Decimal("0.1"))
@@ -52,8 +52,7 @@ def build_allocation_chart(
             fch.PieChartSection(
                 value=to_chart_float(value),
                 color=_ASSET_COLORS.get(asset_type, ft.Colors.GREY_400),
-                title=f"{asset_type_display_name(asset_type)} {percentage}%",
-                title_style=ft.TextStyle(size=12, color=ft.Colors.ON_SURFACE, weight=ft.FontWeight.W_500),
+                title="",
                 radius=60,
             )
         )
@@ -63,10 +62,9 @@ def build_allocation_chart(
         center_space_radius=50,
         sections_space=1,
         start_degree_offset=-90,
-        expand=True,
     )
 
-    # Build legend
+    # Build legend - left-aligned in a Column
     legend_items = []
     for asset_type, value in allocation:
         percentage = (value / total * Decimal(100)).quantize(Decimal("0.1"))
@@ -82,15 +80,19 @@ def build_allocation_chart(
             )
         )
 
+    # Chart in a container with explicit size
+    chart_container = ft.Container(
+        width=320,
+        height=220,
+        content=chart,
+    )
+
     return ft.Column(
         spacing=12,
-        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        horizontal_alignment=ft.CrossAxisAlignment.START,
         controls=[
             ft.Text(allocation_chart_title(), size=16, weight=ft.FontWeight.BOLD),
-            ft.Container(
-                height=200,
-                content=chart,
-            ),
+            chart_container,
             ft.Column(spacing=4, controls=legend_items),
         ],
     )
@@ -108,19 +110,19 @@ def build_pnl_chart(
     if not pnl:
         return ft.Text(no_priced_holdings_text(), size=14, color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE))
 
-    # Build BarChartGroups
+    # Build BarChartGroups - to_y is SIGNED value
     groups = []
     for i, (name, value) in enumerate(pnl):
         is_gain = value >= 0
         rod_color = ft.Colors.GREEN_400 if is_gain else ft.Colors.RED_400
-        # Bar height is absolute value; baseline is 0
+        # to_y is the SIGNED value so losses go below zero
         groups.append(
             fch.BarChartGroup(
                 x=i,
                 rods=[
                     fch.BarChartRod(
                         from_y=0,
-                        to_y=to_chart_float(abs(value)),
+                        to_y=to_chart_float(value),
                         width=24,
                         color=rod_color,
                         border_radius=ft.BorderRadius(top_left=4, top_right=4, bottom_left=4, bottom_right=4),
@@ -184,18 +186,28 @@ def build_pnl_chart(
             width=1,
             dash_pattern=[4, 4],
         ),
-        expand=True,
         interactive=True,
+    )
+
+    # Calculate explicit width: max(480, 90 * number_of_bars)
+    chart_width = max(480, 90 * len(pnl))
+    chart_container = ft.Container(
+        width=chart_width,
+        height=260,
+        content=chart,
+    )
+
+    # Wrap in a scrollable Row if chart is wider than typical card
+    scrollable_chart = ft.Row(
+        controls=[chart_container],
+        scroll=ft.ScrollMode.AUTO,
     )
 
     return ft.Column(
         spacing=12,
-        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        horizontal_alignment=ft.CrossAxisAlignment.START,
         controls=[
             ft.Text(pnl_chart_title(), size=16, weight=ft.FontWeight.BOLD),
-            ft.Container(
-                height=200,
-                content=chart,
-            ),
+            scrollable_chart,
         ],
     )

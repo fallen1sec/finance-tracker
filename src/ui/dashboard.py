@@ -501,13 +501,8 @@ def build_dashboard(
                         content=ft.Column(
                             spacing=16,
                             controls=[
-                                ft.Row(
-                                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                                    controls=[
-                                        build_allocation_chart(allocation_by_type(views)),
-                                        build_pnl_chart(pnl_by_holding(views)),
-                                    ],
-                                ),
+                                build_allocation_chart(allocation_by_type(views)),
+                                build_pnl_chart(pnl_by_holding(views, (AssetType.STOCK, AssetType.CRYPTO))),
                                 *(
                                     [
                                         ft.Text(

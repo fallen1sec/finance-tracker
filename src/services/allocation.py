@@ -31,14 +31,20 @@ def allocation_by_type(views: List[PositionView]) -> List[Tuple[AssetType, Decim
     return result
 
 
-def pnl_by_holding(views: List[PositionView]) -> List[Tuple[str, Decimal]]:
+def pnl_by_holding(
+    views: List[PositionView],
+    asset_types: Tuple[AssetType, ...] | None = None,
+) -> List[Tuple[str, Decimal]]:
     """P&L per holding for views that have a price.
 
     Returns list of (name, value - invested_amount).
     Only includes views where has_price() is True.
+    When asset_types is given, only views whose position asset_type is in it are included.
     Sorted by P&L descending.
     """
     priced_views = [v for v in views if v.has_price()]
+    if asset_types is not None:
+        priced_views = [v for v in priced_views if v.position.asset_type in asset_types]
     if not priced_views:
         return []
 
