@@ -115,7 +115,7 @@ def build_pnl_chart(
     """Build a P&L bar chart.
 
     ``pnl`` is a list of (name, pnl_value) tuples already sorted by P&L desc.
-    Green for gain, red for loss. Rupee amount as tooltip and label above/below bar.
+    Green for gain, red for loss. Rupee amount shown on bottom axis label and tooltip.
     If empty, returns a text saying no priced holdings to chart.
     """
     if not pnl:
@@ -150,19 +150,26 @@ def build_pnl_chart(
     max_y = to_chart_float(max_abs + padding)
     min_y = to_chart_float(-(max_abs + padding))
 
-    # Bottom axis labels (holding names)
+    # Bottom axis labels (holding names and amounts)
     bottom_axis = fch.ChartAxis(
         labels=[
             fch.ChartAxisLabel(
                 value=i,
                 label=ft.Container(
                     padding=ft.Padding(top=4, left=0, right=0, bottom=0),
-                    content=ft.Text(name, size=10, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, width=80),
+                    content=ft.Column(
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        spacing=0,
+                        controls=[
+                            ft.Text(name, size=10, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, width=80, text_align=ft.TextAlign.CENTER),
+                            ft.Text(f"₹{value:,.0f}", size=10, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER),
+                        ],
+                    ),
                 ),
             )
-            for i, (name, _) in enumerate(pnl)
+            for i, (name, value) in enumerate(pnl)
         ],
-        label_size=40,
+        label_size=60,
     )
 
     # Left axis (values in rupees)
@@ -181,7 +188,7 @@ def build_pnl_chart(
                 label=ft.Text(f"₹{-max_abs:,.0f}", size=10),
             ),
         ],
-        label_size=50,
+        label_size=60,
     )
 
     chart = fch.BarChart(

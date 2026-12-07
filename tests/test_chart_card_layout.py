@@ -168,6 +168,47 @@ def test_pnl_chart_in_scrollable_row():
     assert scrollable_row.scroll == ft.ScrollMode.AUTO
 
 
+def test_pnl_chart_bottom_labels_contain_name_and_amount():
+    """Each bottom axis label contains the holding name and its rupee amount."""
+    pnl = [
+        ("Gainer", Decimal("123456")),    # gain
+        ("Loser", Decimal("-7890")),      # loss
+        ("Zero", Decimal("0")),           # zero
+    ]
+
+    chart_control = build_pnl_chart(pnl)
+
+    # Find the BarChart and check its bottom axis labels
+    bar_charts = _find_all_charts(chart_control)
+    assert len(bar_charts) == 1
+    bar_chart = bar_charts[0]
+    assert isinstance(bar_chart, fch.BarChart)
+
+    # Bottom axis should exist
+    assert bar_chart.bottom_axis is not None
+    labels = bar_chart.bottom_axis.labels
+    assert len(labels) == 3
+
+    for i, (name, value) in enumerate(pnl):
+        label = labels[i]
+        # The label's content is a Container wrapping a Column with two Text elements
+        container = label.label
+        assert isinstance(container, ft.Container)
+        column = container.content
+        assert isinstance(column, ft.Column)
+        assert len(column.controls) == 2
+        # First text is the name
+        name_text = column.controls[0]
+        assert isinstance(name_text, ft.Text)
+        assert name_text.value == name
+        # Second text is the rupee amount
+        amount_text = column.controls[1]
+        assert isinstance(amount_text, ft.Text)
+        expected_amount = f"₹{value:,.0f}"
+        assert amount_text.value == expected_amount, f"Expected '{expected_amount}', got '{amount_text.value}'"
+        assert amount_text.weight == ft.FontWeight.BOLD
+
+
 # ---- Legend keeps text (name + percentage)
 
 
