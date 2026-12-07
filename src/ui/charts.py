@@ -87,13 +87,24 @@ def build_allocation_chart(
         content=chart,
     )
 
+    legend_column = ft.Column(spacing=4, controls=legend_items)
+
+    # Donut and legend side by side in a Row
+    donut_row = ft.Row(
+        alignment=ft.MainAxisAlignment.START,
+        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        controls=[
+            chart_container,
+            legend_column,
+        ],
+    )
+
     return ft.Column(
         spacing=12,
         horizontal_alignment=ft.CrossAxisAlignment.START,
         controls=[
             ft.Text(allocation_chart_title(), size=16, weight=ft.FontWeight.BOLD),
-            chart_container,
-            ft.Column(spacing=4, controls=legend_items),
+            donut_row,
         ],
     )
 
@@ -104,7 +115,7 @@ def build_pnl_chart(
     """Build a P&L bar chart.
 
     ``pnl`` is a list of (name, pnl_value) tuples already sorted by P&L desc.
-    Green for gain, red for loss. Rupee amount as tooltip.
+    Green for gain, red for loss. Rupee amount as tooltip and label above/below bar.
     If empty, returns a text saying no priced holdings to chart.
     """
     if not pnl:
