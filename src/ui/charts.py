@@ -29,6 +29,18 @@ _ASSET_COLORS = {
 }
 
 
+def build_no_priced_holdings_placeholder() -> ft.Control:
+    """Build the message shown when there is nothing to chart.
+
+    Wording comes from formatting.no_priced_holdings_text.
+    """
+    return ft.Text(
+        no_priced_holdings_text(),
+        size=14,
+        color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE),
+    )
+
+
 def build_allocation_chart(
     allocation: List[Tuple[AssetType, Decimal]],
 ) -> ft.Control:
@@ -38,11 +50,11 @@ def build_allocation_chart(
     If empty, returns a text saying no priced holdings to chart.
     """
     if not allocation:
-        return ft.Text(no_priced_holdings_text(), size=14, color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE))
+        return build_no_priced_holdings_placeholder()
 
     total = sum(val for _, val in allocation)
     if total == 0:
-        return ft.Text(no_priced_holdings_text(), size=14, color=ft.Colors.with_opacity(0.6, ft.Colors.ON_SURFACE))
+        return build_no_priced_holdings_placeholder()
 
     # Build PieChartSections - no title since legend shows names and percentages
     sections = []

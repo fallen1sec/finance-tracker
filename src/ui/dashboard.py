@@ -16,7 +16,11 @@ from src.services.allocation import allocation_by_type, pnl_by_holding
 from src.services.summary import summarize
 from src.services.position_view import PositionView
 from src.ui.chart_adapter import axis_position_to_float, to_chart_float
-from src.ui.charts import build_allocation_chart, build_pnl_chart
+from src.ui.charts import (
+    build_allocation_chart,
+    build_no_priced_holdings_placeholder,
+    build_pnl_chart,
+)
 from src.ui.formatting import (
     add_holding_button_label,
     allocation_chart_title,
@@ -377,6 +381,11 @@ def build_dashboard(
 
     summary = summarize(views)
 
+    # Chart inputs are computed once so the empty charts card can show its
+    # message a single time instead of once per chart.
+    allocation = allocation_by_type(views)
+    pnl = pnl_by_holding(views, (AssetType.STOCK, AssetType.CRYPTO))
+
     # P&L subtitle: percentage hidden when nothing is invested; notes live in ui/
     pnl_text = pnl_percentage_label(summary.pnl_percentage)
     note_texts: list[str] = []
@@ -414,6 +423,9 @@ def build_dashboard(
                 expand=True,
                 scroll=ft.ScrollMode.AUTO,
                 spacing=16,
+                # Stretch so the cards fill the available width whether or not
+                # there is data inside them.
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
                 controls=[
                     ft.Row(
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -501,8 +513,12 @@ def build_dashboard(
                         content=ft.Column(
                             spacing=16,
                             controls=[
-                                build_allocation_chart(allocation_by_type(views)),
-                                build_pnl_chart(pnl_by_holding(views, (AssetType.STOCK, AssetType.CRYPTO))),
+                                *(
+                                    [build_allocation_chart(allocation), build_pnl_chart(pnl)]
+                                    if allocation or pnl
+                                    # Nothing to chart at all: one message, not one per chart.
+                                    else [build_no_priced_holdings_placeholder()]
+                                ),
                                 *(
                                     [
                                         ft.Text(
